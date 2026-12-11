@@ -22,3 +22,6 @@ tokio = { workspace = true }
 tokio-stream = { workspace = true, features = ["fs"] }
 tower-service = { workspace = true }
 tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

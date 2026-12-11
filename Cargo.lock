@@ -391,6 +391,7 @@ dependencies = [
  "bytes",
  "futures",
  "snafu",
+ "tempfile",
  "tokio",
  "tokio-stream",
  "tower-service",

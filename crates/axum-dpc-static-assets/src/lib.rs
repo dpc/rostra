@@ -81,7 +81,7 @@ impl StaticAssets {
             read_dir_stream(root_dir.to_owned())
                 .map(|file| async move {
                     let path = file.with_context(|_e| IOSnafu {  path: root_dir.to_owned() })?;
-                    let filename = path.strip_prefix(root_dir).expect("Can't fail").to_str();
+                    let filename = relative_asset_key(root_dir, &path);
                     let ext = path.extension().and_then(|p| p.to_str());
 
                     let (filename, ext) = match (filename, ext) {
@@ -111,7 +111,7 @@ impl StaticAssets {
                     let path_for_etag = stored_path.clone();
 
                     Ok(Some((
-                        filename.to_string(),
+                        filename,
                         StaticAsset {
                             path: stored_path,
                             raw: match compressed.as_ref() { Some(compressed) => {
@@ -160,6 +160,22 @@ impl StaticAssets {
     pub fn get(&self, key: &str) -> Option<&StaticAsset> {
         self.0.get(key)
     }
+}
+
+/// Use URL separators between filesystem path components on every platform.
+fn relative_asset_key(root_dir: &path::Path, file_path: &path::Path) -> Option<String> {
+    let relative_path = file_path.strip_prefix(root_dir).expect("Can't fail");
+    let mut key = String::new();
+    for component in relative_path.components() {
+        let path::Component::Normal(part) = component else {
+            return None;
+        };
+        if !key.is_empty() {
+            key.push('/');
+        }
+        key.push_str(part.to_str()?);
+    }
+    (!key.is_empty()).then_some(key)
 }
 
 /// Represents a single static asset from the build directory. Assets are
