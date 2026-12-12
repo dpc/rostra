@@ -158,6 +158,21 @@ fn extract_media(url: &Url) -> Option<ExternalMedia<'_>> {
     let host_str = url.host_str()?;
     match host_str {
         "youtube.com" | "www.youtube.com" => {
+            let mut segments = url.path_segments()?;
+            if segments.next() == Some("shorts") {
+                let id = segments.next()?;
+                if !matches!(url.scheme(), "http" | "https")
+                    || !url.username().is_empty()
+                    || url.password().is_some()
+                    || url.port().is_some()
+                    || !is_valid_youtube_video_id(id)
+                    || !matches!(segments.next(), None | Some(""))
+                    || segments.next().is_some()
+                {
+                    return None;
+                }
+                return Some(ExternalMedia::YT(id.into()));
+            }
             let vid = url.query_pairs().find(|(k, _)| k == "v")?.1;
 
             Some(ExternalMedia::YT(vid))
@@ -258,12 +273,19 @@ pub(super) fn is_external_embed(url: &Url) -> bool {
     extract_media(url).is_some()
 }
 
-/// Extract the video ID using the existing YouTube embed recognition.
+/// Extract a canonical video ID from a recognized YouTube embed URL.
 pub(super) fn youtube_video_id(url: &Url) -> Option<Cow<'_, str>> {
     match extract_media(url)? {
-        ExternalMedia::YT(id) => Some(id),
-        ExternalMedia::XPost => None,
+        ExternalMedia::YT(id) if is_valid_youtube_video_id(&id) => Some(id),
+        _ => None,
     }
+}
+
+fn is_valid_youtube_video_id(id: &str) -> bool {
+    id.len() == 11
+        && id
+            .bytes()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'-' | b'_'))
 }
 
 /// Parse seconds or ordered hour/minute/second components from a YouTube

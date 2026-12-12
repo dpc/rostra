@@ -167,13 +167,6 @@ fn without_trailing_x_shortlinks(mut text: &str) -> &str {
 
 fn youtube_oembed_url(original: &Url) -> Option<Url> {
     let id = super::content::youtube_video_id(original)?;
-    if id.len() != 11
-        || !id
-            .bytes()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'-' | b'_'))
-    {
-        return None;
-    }
     let mut canonical = Url::parse("https://www.youtube.com/watch").ok()?;
     canonical.query_pairs_mut().append_pair("v", &id);
     let mut endpoint = Url::parse("https://www.youtube.com/oembed").ok()?;

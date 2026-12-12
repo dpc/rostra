@@ -114,6 +114,7 @@ fn syntax_matches_existing_embed_recognition() {
         "https://youtube.com/watch?v=123",
         "https://www.youtube.com/watch?v=123",
         "https://youtu.be/123",
+        "https://youtube.com/shorts/jPu65suIpQk/",
         "https://x.com/alice/status/123",
         "https://twitter.com/alice/status/123",
     ] {
@@ -123,6 +124,10 @@ fn syntax_matches_existing_embed_recognition() {
         "https://example.com/",
         "https://youtube.com/",
         "https://youtube.com.evil.test/watch?v=123",
+        "https://youtube.com.evil.test/shorts/jPu65suIpQk",
+        "https://youtube.com/shorts/?v=jPu65suIpQk",
+        "https://youtube.com/shorts/jPu65suIpQk/extra",
+        "https://youtube.com/shorts/jPu65suIpQ%22",
         "https://x.com/alice",
         "https://x.com.evil.test/alice/status/123",
     ] {
@@ -172,6 +177,7 @@ fn youtube_metadata_uses_fixed_endpoint_and_canonical_renderer_video_id() {
         "https://youtube.com/watch?v=M7lc1UVf-VE&list=playlist&t=20",
         "https://www.youtube.com/watch?v=M7lc1UVf-VE",
         "https://youtu.be/M7lc1UVf-VE?t=20",
+        "https://www.youtube.com/shorts/M7lc1UVf-VE?si=tracking&v=jPu65suIpQk",
     ] {
         let url = youtube_oembed_url(&Url::parse(input).unwrap()).unwrap();
         assert_eq!(url.scheme(), "https");

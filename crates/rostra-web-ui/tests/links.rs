@@ -74,6 +74,48 @@ async fn x_posts_work_through_add_link_and_render_as_explicit_load_widgets() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn youtube_shorts_work_through_add_link_and_render_as_explicit_load_widgets() {
+    let server = TestServer::start().await;
+    let driver = server.driver();
+    driver.login_new_identity().await;
+    let short = "https://www.youtube.com/shorts/jPu65suIpQk?si=tracking&t=12";
+    let response = driver
+        .post_form(
+            "/post/link_dialog",
+            &[("url", short), ("title", "A Short"), ("action", "insert")],
+        )
+        .await;
+    assert_eq!(response.status(), 200);
+    let document = Html::parse_document(&response.text().await.unwrap());
+    let syntax = document
+        .select(&Selector::parse("#link-result").unwrap())
+        .next()
+        .unwrap()
+        .text()
+        .collect::<String>();
+    assert_eq!(syntax, format!("![A Short]({short})"));
+
+    let response = driver
+        .post_form("/post/preview_dialog", &[("content", &syntax)])
+        .await;
+    assert_eq!(response.status(), 200);
+    let document = Html::parse_document(&response.text().await.unwrap());
+    assert_eq!(attr(&document, "a.lazyload-message", "href"), short);
+    let frame = document
+        .select(&Selector::parse(".lazyload-wrapper iframe").unwrap())
+        .next()
+        .unwrap()
+        .value();
+    assert_eq!(
+        frame.attr("data-src"),
+        Some("https://www.youtube.com/embed/jPu65suIpQk?start=12")
+    );
+    assert!(frame.attr("hidden").is_some());
+    assert!(frame.attr("src").is_none());
+    assert!(frame.attr("srcdoc").is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn ordinary_link_flow_keeps_draft_and_supports_manual_title_after_fetch_failure() {
     let server = TestServer::start().await;
     let driver = server.driver();
