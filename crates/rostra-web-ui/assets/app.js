@@ -28,6 +28,8 @@ function expandExternalMedia(event) {
   const card = event.currentTarget.closest(".lazyload-wrapper");
   const media = card.querySelector("iframe[data-src], img[data-src]");
   if (!media) return;
+  // Follow the original link when the card cannot fit YouTube's minimum width.
+  if (media.classList.contains("m-youtubeFrame") && card.getBoundingClientRect().width < 200) return;
   event.preventDefault();
   event.stopPropagation();
   if (card.classList.contains("-expanded")) return;

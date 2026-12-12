@@ -14,16 +14,22 @@ const resizeSource = source.match(/function resizeXPost\(event\) \{[\s\S]*?\n\}/
 
 const expandSource = source.match(/function expandExternalMedia\(event\) \{[\s\S]*?\n\}/)[0];
 
-test("external media enhances only primary activation and loads each occurrence once", () => {
+function externalMediaHarness({
+  youtube = false,
+  width = 500,
+  src = "https://platform.twitter.com/embed/Tweet.html?id=123",
+} = {}) {
   const classes = new Set();
   const loads = [];
   const media = {
-    hidden: true, dataset: { src: "https://platform.twitter.com/embed/Tweet.html?id=123" },
-    hasAttribute: name => name === "data-x-post",
+    hidden: true, dataset: { src },
+    classList: { contains: name => youtube && name === "m-youtubeFrame" },
+    hasAttribute: name => !youtube && name === "data-x-post",
     set src(value) { loads.push(value); },
   };
   const card = {
     classList: { contains: value => classes.has(value), add: value => classes.add(value) },
+    getBoundingClientRect: () => ({ width }),
     querySelector: () => media,
   };
   const activate = (options = {}) => {
@@ -38,6 +44,11 @@ test("external media enhances only primary activation and loads each occurrence 
     });
     return event;
   };
+  return { activate, loads, media };
+}
+
+test("external media enhances only primary activation and loads each occurrence once", () => {
+  const { activate, loads, media } = externalMediaHarness();
   for (const options of [
     { button: 1 }, { button: 2 }, { ctrlKey: true }, { metaKey: true },
     { shiftKey: true }, { altKey: true }, { defaultPrevented: true },
@@ -51,6 +62,19 @@ test("external media enhances only primary activation and loads each occurrence 
   activate();
   assert.equal(loads.length, 1);
   assert.equal(activate({ ctrlKey: true }).prevented, undefined);
+});
+
+test("YouTube follows the original link when the card cannot fit a player", () => {
+  const src = "https://www.youtube.com/embed/op51SyyPJmw";
+  const narrow = externalMediaHarness({ youtube: true, width: 199.5, src });
+  assert.equal(narrow.activate().prevented, undefined);
+  assert.equal(narrow.media.hidden, true);
+  assert.deepEqual(narrow.loads, []);
+
+  const usable = externalMediaHarness({ youtube: true, width: 200, src });
+  assert.equal(usable.activate().prevented, true);
+  assert.equal(usable.media.hidden, false);
+  assert.deepEqual(usable.loads, [src]);
 });
 
 test("X resize messages only change their own visible marked frame's bounded height", () => {

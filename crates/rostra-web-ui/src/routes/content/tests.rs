@@ -43,7 +43,7 @@ fn youtube_embeds_respect_timestamp_queries() {
             let markup = super::maybe_embed_media_html(&input).unwrap();
             let document = Html::parse_fragment(&markup.into_string());
             let frame = document
-                .select(&Selector::parse("iframe").unwrap())
+                .select(&Selector::parse("iframe.m-youtubeFrame").unwrap())
                 .next()
                 .unwrap();
             let embed = url::Url::parse(frame.value().attr("data-src").unwrap()).unwrap();

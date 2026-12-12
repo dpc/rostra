@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Post media viewport fit</title>
+    <link rel="stylesheet" href="../../assets/style.css">
+  </head>
+  <body>
+    <output id="result" role="status">Checking post media layout…</output>
+    <main class="o-mainBarTimeline">
+      <nav class="o-mainBarTimeline__tabs"><span>Timeline</span></nav>
+      <article class="m-postView__content">
+        <div class="m-rostraMedia">
+          <img src="post-image-portrait.svg" alt="Portrait">
+          <img src="post-image-small.svg" alt="Small image">
+        </div>
+        <div class="lazyload-wrapper -expanded">
+          <img src="post-image.svg" alt="Expanded external image">
+        </div>
+        <video class="m-rostraMedia__video" controls poster="post-image-portrait.svg"></video>
+        <div class="lazyload-wrapper">
+          <iframe class="m-youtubeFrame" title="Unexpanded video" hidden frameborder="0"></iframe>
+        </div>
+        <div class="lazyload-wrapper -expanded">
+          <iframe class="m-youtubeFrame" title="Expanded video" frameborder="0"></iframe>
+          <iframe class="m-xPostFrame" title="Variable-height post" height="900"></iframe>
+        </div>
+        <div class="lazyload-wrapper" style="width: 180px">
+          <a class="lazyload-message" id="narrow-link" href="#fallback">Load narrow video</a>
+          <iframe class="m-youtubeFrame" title="Narrow video" data-src="about:blank" hidden></iframe>
+        </div>
+      </article>
+    </main>
+    <script src="../../assets/app.js"></script>
+    <script>
+      window.addEventListener("load", () => {
+        const near = (a, b) => Math.abs(a - b) < 1;
+        const tabs = document.querySelector(".o-mainBarTimeline__tabs");
+        const space = innerHeight - tabs.getBoundingClientRect().height;
+        const assert = (condition, message) => {
+          if (!condition) throw new Error(message);
+        };
+        try {
+          for (const media of document.querySelectorAll("img, video, iframe[title='Expanded video']")) {
+            const bounds = media.getBoundingClientRect();
+            const parent = media.parentElement.getBoundingClientRect();
+            const ratio = media instanceof HTMLImageElement
+              ? media.naturalWidth / media.naturalHeight
+              : media instanceof HTMLVideoElement ? 1000 / 1600 : 16 / 9;
+            const iframe = media instanceof HTMLIFrameElement;
+            const heightLimit = iframe ? Math.max(200, space) : space;
+            assert(bounds.height > 0 && bounds.height <= heightLimit, "Media fits below the sticky tabs");
+            assert(bounds.width <= parent.width, "Media fits the post width");
+            assert(near(bounds.left + bounds.width / 2, parent.left + parent.width / 2), "Media is centered");
+            const expectedHeight = iframe ? Math.max(200, bounds.width / ratio) : bounds.width / ratio;
+            assert(near(bounds.height, expectedHeight), "Media preserves its aspect ratio within player limits");
+          }
+          assert(near(document.querySelector("[alt='Small image']").width, 160), "Small images stay intrinsic");
+          assert(document.querySelector("[title='Unexpanded video']").offsetHeight === 0, "Unexpanded video stays hidden");
+          assert(document.querySelector(".m-xPostFrame").offsetHeight === 900, "X retains its document height");
+          const narrowLink = document.getElementById("narrow-link");
+          narrowLink.addEventListener("click", expandExternalMedia);
+          assert(narrowLink.dispatchEvent(new MouseEvent("click", { cancelable: true })),
+            "A card narrower than 200px leaves ordinary link navigation intact");
+          assert(document.querySelector("[title='Narrow video']").hidden, "Narrow card never loads the iframe");
+          document.getElementById("result").textContent = "PASS: post media viewport fit";
+        } catch (error) {
+          document.getElementById("result").textContent = `FAIL: ${error.message}`;
+        }
+      });
+    </script>
+  </body>
+</html>

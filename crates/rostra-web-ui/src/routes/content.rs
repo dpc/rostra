@@ -335,8 +335,8 @@ fn maybe_embed_media_html(s: &str) -> Option<Markup> {
             // YouTube requires client identification; disclose only our origin
             // when this frame is explicitly loaded, never the post path.
             Some(maud::html! {
-                iframe hidden loading="lazy" title="YouTube video" width="100%"
-                    style="aspect-ratio: 16 / 9;" data-src=(embed.as_str())
+                iframe class="m-youtubeFrame" hidden loading="lazy" title="YouTube video"
+                    data-src=(embed.as_str())
                     referrerpolicy="strict-origin" frameborder="0" {}
             })
         }
