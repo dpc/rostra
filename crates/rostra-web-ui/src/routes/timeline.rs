@@ -866,20 +866,7 @@ impl UiState {
             div ."o-mainBarTimeline"
                 x-data=(ws_url)
             {
-                @if let TimelineMode::Profile(profile_id) = mode {
-                    @let profile = self.get_social_profile(profile_id, &client_ref).await;
-                    (fragment::timeline_tab_bar(true, html! {
-                        a ."o-mainBarTimeline__profile -active" href=(mode.to_path()) aria-current="page" {
-                            span ."o-mainBarTimeline__tabIcon -profile" aria-hidden="true" {}
-                            span ."o-mainBarTimeline__tabLabel" { (profile.display_name) }
-                        }
-                        a ."o-mainBarTimeline__feedLink" href=(profile_feed_url(profile_id))
-                            title="Atom feed" aria-label="Atom feed"
-                        {
-                            span ."o-mainBarTimeline__feedLinkIcon" {}
-                        }
-                    }))
-                } @else {
+                @if !matches!(mode, TimelineMode::Profile(_)) {
                     (Self::render_page_tab_bar(mode.destination().1))
                 }
                 section id="compose" ."o-compose" tabindex="-1" {

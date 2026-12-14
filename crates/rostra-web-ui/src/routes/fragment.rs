@@ -12,13 +12,20 @@ use rostra_core::event::PersonaTag;
 pub(crate) fn timeline_tab_bar(history_back: bool, tabs: Markup) -> Markup {
     html! {
         div ."o-mainBarTimeline__tabs" {
-            a ."o-mainBarTimeline__back" href="/"
-                onclick=[history_back.then_some("history.back(); return false;")]
-                aria-label="Back" title="Back"
-            {
-                span ."o-mainBarTimeline__tabIcon -back" aria-hidden="true" {}
-            }
+            (timeline_back_link(history_back))
             (tabs)
+        }
+    }
+}
+
+/// Render a back link with an ordinary home destination as its fallback.
+pub(crate) fn timeline_back_link(history_back: bool) -> Markup {
+    html! {
+        a ."o-mainBarTimeline__back" href="/"
+            onclick=[history_back.then_some("history.back(); return false;")]
+            aria-label="Back" title="Back"
+        {
+            span ."o-mainBarTimeline__tabIcon -back" aria-hidden="true" {}
         }
     }
 }
@@ -39,7 +46,6 @@ pub(crate) fn browse_navbar(
         Some("Primary"),
         html! {
             div ."o-browse" {
-                div ."o-browse__heading" { "Browse" }
                 (profile)
                 div ."o-browse__links"
                     id=[(active == "messages").then_some("direct-message-tabs")]

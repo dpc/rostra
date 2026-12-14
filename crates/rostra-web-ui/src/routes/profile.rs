@@ -19,7 +19,9 @@ use super::unlock::session::{RoMode, UserSession};
 use super::{Maud, fragment};
 use crate::error::{ReadOnlyModeSnafu, RequestResult, UserRequestError};
 use crate::layout::{OpenGraphMeta, truncate_at_word_boundary};
-use crate::routes::url::{RostraPathId, profile_follow_url, profile_url, redirect_to_canonical};
+use crate::routes::url::{
+    RostraPathId, profile_feed_url, profile_follow_url, profile_url, redirect_to_canonical,
+};
 use crate::util::extractors::AjaxRequest;
 use crate::{SharedState, UiState};
 
@@ -387,55 +389,75 @@ impl UiState {
             .await
             .iter()
             .any(|(id, _)| id == &profile_id);
-        let rendered_bio = self.render_bio(client_ref, &profile.bio).await;
+        let rendered_bio = if profile.bio.trim().is_empty() {
+            None
+        } else {
+            Some(self.render_bio(client_ref, &profile.bio).await)
+        };
+        let avatar = fragment::avatar(
+            "m-profileSummary__userImage",
+            self.avatar_url(profile_id, profile.event_id),
+            &format!("{}'s avatar", profile.display_name),
+        );
         Ok(html! {
-            div id="profile-summary" ."m-profileSummary" {
-                (fragment::avatar("m-profileSummary__userImage", self.avatar_url(profile_id, profile.event_id), &format!("{}'s avatar", profile.display_name)))
-
-                div ."m-profileSummary__content" {
-                    div ."m-profileSummary__identity"[show_profile_actions] {
-                        a ."m-profileSummary__displayName u-displayName"
-                            href=(profile_url(profile_id))
-                        {
-                            (profile.display_name)
-                        }
-                        @if show_profile_actions {
+            div id="profile-summary" ."m-profileSummary" ."-profilePage"[show_profile_actions] {
+                @if show_profile_actions {
+                    header ."m-profileSummary__header" {
+                        (fragment::timeline_back_link(true))
+                        (avatar)
+                        div ."m-profileSummary__identity" {
+                            h1 ."m-profileSummary__displayName" {
+                                (profile.display_name)
+                            }
                             (fragment::button("m-profileSummary__copyButton", "")
                                 .button_type("button")
+                                .requires_js(true)
                                 .data_value(&profile_id.to_string())
                                 .onclick("copyIdToClipboard(event)")
                                 .aria_label("Copy RostraId")
                                 .title("Copy RostraId")
                                 .call())
+                            a ."m-profileSummary__feedLink" href=(profile_feed_url(profile_id))
+                                title="Atom feed" aria-label="Atom feed"
+                            {
+                                span ."o-mainBarTimeline__tabIcon -feed" aria-hidden="true" {}
+                            }
+                        }
+                        @if session.id() != profile_id {
+                            div ."m-profileSummary__buttons" {
+                                @let label = if following { "Following..." } else { "Follow..." };
+                                (fragment::ajax_button(
+                                    &profile_follow_url(profile_id),
+                                    "get",
+                                    "follow-dialog-content",
+                                    "m-profileSummary__followButton",
+                                    label,
+                                )
+                                .disabled(ro.to_disabled())
+                                .hidden_inputs(html! {
+                                    input type="hidden" name="following" value=(following);
+                                })
+                                .call())
+                                a ."m-profileSummary__messageButton u-button"
+                                    href=(super::messages::thread_url(profile_id))
+                                {
+                                    span ."m-profileSummary__messageButtonIcon u-buttonIcon" aria-hidden="true" {}
+                                    "Message"
+                                }
+                            }
+                        }
+                    }
+                } @else {
+                    (avatar)
+                    div ."m-profileSummary__content" {
+                        a ."m-profileSummary__displayName u-displayName" href=(profile_url(profile_id)) {
+                            (profile.display_name)
                         }
                     }
                 }
-
-                @if show_profile_actions && session.id() != profile_id {
-                    div ."m-profileSummary__buttons" {
-                        @let label = if following { "Following..." } else { "Follow..." };
-                        (fragment::ajax_button(
-                            &profile_follow_url(profile_id),
-                            "get",
-                            "follow-dialog-content",
-                            "m-profileSummary__followButton",
-                            label,
-                        )
-                        .disabled(ro.to_disabled())
-                        .hidden_inputs(html! {
-                            input type="hidden" name="following" value=(following);
-                        })
-                        .call())
-                        a ."m-profileSummary__messageButton u-button"
-                            href=(super::messages::thread_url(profile_id))
-                        {
-                            span ."m-profileSummary__messageButtonIcon u-buttonIcon" aria-hidden="true" {}
-                            "Message"
-                        }
-                    }
+                @if let Some(bio) = rendered_bio {
+                    div ."m-profileSummary__bio" { (bio) }
                 }
-
-                div ."m-profileSummary__bio" { (rendered_bio) }
             }
 
         })

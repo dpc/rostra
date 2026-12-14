@@ -442,14 +442,6 @@ img.u-userImage {
   padding: 0.375rem;
 }
 
-.o-browse__heading {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  padding: 0.25rem 0.625rem;
-}
-
 .o-browse #self-profile-summary {
   padding: 0.5rem;
   align-items: center;
@@ -539,10 +531,6 @@ img.u-userImage {
     display: flex;
     align-items: center;
     padding: 0;
-  }
-
-  .o-browse__heading {
-    display: none;
   }
 
   .o-browse #self-profile-summary {
@@ -1615,21 +1603,19 @@ emoji-picker {
   min-width: 0;
 }
 
-.m-profileSummary__identity {
+.m-profileSummary__header {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  gap: 0.5rem;
   width: 100%;
 }
 
-.m-profileSummary__identity .m-profileSummary__displayName {
-  flex: 0 1 auto;
+.m-profileSummary__identity {
+  display: flex;
+  align-items: center;
+  flex: 1 1 12rem;
   min-width: 0;
-  height: auto;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-  max-width: calc(100% - 2.25rem);
 }
 
 .m-profileSummary__displayName {
@@ -1639,6 +1625,35 @@ emoji-picker {
   font-size: 1rem;
 }
 
+.m-profileSummary__identity .m-profileSummary__displayName {
+  min-width: 0;
+  height: auto;
+  margin: 0 0.25rem 0 0;
+  font-size: 1.25rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.m-profileSummary__header .m-profileSummary__userImage {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.m-profileSummary__header :is(.o-mainBarTimeline__back, .m-profileSummary__feedLink, .m-profileSummary__copyButton) {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 2.25rem;
+  min-height: 2.5rem;
+  padding: 0;
+  background-image: none;
+  border-radius: var(--border-radius-std);
+}
+
+.m-profileSummary__header :is(.o-mainBarTimeline__back, .m-profileSummary__feedLink):hover {
+  background-color: var(--color-button-bg-hover);
+}
+
 .m-profileSummary__bio {
   flex-basis: 100%;
   width: 100%;
@@ -1646,6 +1661,27 @@ emoji-picker {
   border: 1px solid var(--color-timeline-item-border);
   padding: .5rem .75rem;
   overflow-wrap: anywhere;
+}
+
+.m-profileSummary.-profilePage .m-profileSummary__bio {
+  min-width: 0;
+  padding: 0.25rem 0 0;
+  border: 0;
+  background-color: transparent;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.m-profileSummary.-profilePage .m-profileSummary__bio :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1em;
+}
+
+.m-profileSummary.-profilePage .m-profileSummary__bio :is(h1, h2, h3, h4, h5, h6, p, ul, ol, blockquote) {
+  margin-block: 0.375rem;
+}
+
+.m-profileSummary.-profilePage .m-profileSummary__bio section + section {
+  margin-block-start: 0.625rem;
 }
 
 .m-profileSummary__bio > :first-child,
@@ -1665,12 +1701,24 @@ emoji-picker {
 
 .m-profileSummary__buttons {
   display: flex;
-  flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  width: 100%;
-  flex-basis: 100%;
+}
+
+@container (max-width: 30rem) {
+  .m-profileSummary__header {
+    align-items: flex-start;
+  }
+
+  .m-profileSummary__identity {
+    flex-basis: 0;
+    flex-wrap: wrap;
+  }
+
+  .m-profileSummary__buttons {
+    flex-basis: 100%;
+  }
 }
 
 .m-profileSummary__messageButton,
@@ -1705,7 +1753,7 @@ emoji-picker {
 }
 
 .m-profileSummary__buttons .u-button:focus-visible,
-.m-profileSummary__copyButton:focus-visible {
+.m-profileSummary__header :is(.o-mainBarTimeline__back, .m-profileSummary__feedLink, .m-profileSummary__copyButton):focus-visible {
   outline: 2px solid var(--color-link);
   outline-offset: 2px;
 }
@@ -2009,8 +2057,7 @@ emoji-picker {
   background-color: var(--color-timeline-bg);
 }
 
-.o-mainBarTimeline__tabs>.o-mainBarTimeline__back,
-.o-mainBarTimeline__tabs>.o-mainBarTimeline__feedLink {
+.o-mainBarTimeline__tabs>.o-mainBarTimeline__back {
   flex: 0 0 auto;
   padding-inline: 1rem;
 }
@@ -2023,18 +2070,16 @@ emoji-picker {
   filter: invert(var(--invert));
 }
 
-.o-mainBarTimeline__profile .o-mainBarTimeline__tabLabel {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-
 .o-mainBarTimeline__tabIcon.-back {
   background: url('/assets/icons/arrow-left.svg') center/contain no-repeat;
 }
 
 .o-mainBarTimeline__tabIcon.-profile {
   background: url('/assets/icons/circle-user.svg') center/contain no-repeat;
+}
+
+.o-mainBarTimeline__tabIcon.-feed {
+  background: url('/assets/icons/rss.svg') center/contain no-repeat;
 }
 
 .o-mainBarTimeline__tabIcon.-followees {
@@ -2085,30 +2130,6 @@ emoji-picker {
 .o-mainBarTimeline__newCount:empty,
 .o-mainBarTimeline__pendingNotifications:empty {
   display: none;
-}
-
-.o-mainBarTimeline__feedLink {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 0.75rem;
-  opacity: 0.5;
-  background-image: none;
-}
-
-.o-mainBarTimeline__feedLink:hover {
-  background-image: none;
-}
-
-.o-mainBarTimeline__feedLink:hover {
-  opacity: 1;
-}
-
-.o-mainBarTimeline__feedLinkIcon {
-  display: inline-block;
-  width: 17px;
-  height: 17px;
-  background: url('/assets/icons/rss.svg') center/contain no-repeat;
-  filter: invert(var(--invert));
 }
 
 .o-previewDialog {

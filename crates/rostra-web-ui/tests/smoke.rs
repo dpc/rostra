@@ -35,7 +35,7 @@ fn assert_link_precedes(document: &Html, first: &str, second: &str) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn profile_tab_uses_viewed_profile_summary_name_and_fallback() {
+async fn profile_page_shows_one_heading_with_the_viewed_name_or_fallback() {
     let server = TestServer::start().await;
     let driver = server.driver();
     let (viewer, secret) = driver.login_new_identity().await;
@@ -45,7 +45,7 @@ async fn profile_tab_uses_viewed_profile_summary_name_and_fallback() {
         .api_post_json(
             &format!("/api/{viewer}/update-social-profile-managed"),
             Some(&secret.to_string()),
-            &json!({ "display_name": hostile_name, "bio": "" }),
+            &json!({ "display_name": hostile_name, "bio": "# Links\n\n- [Example](https://example.com)" }),
         )
         .await;
     assert_eq!(response.status(), 200);
@@ -57,31 +57,46 @@ async fn profile_tab_uses_viewed_profile_summary_name_and_fallback() {
         let response = driver.get(&format!("/profile/{}", id.to_short())).await;
         assert_eq!(response.status(), 200);
         let document = Html::parse_document(&response.text().await.unwrap());
-        let tab = document
-            .select(
-                &Selector::parse(".o-mainBarTimeline__profile .o-mainBarTimeline__tabLabel")
-                    .unwrap(),
-            )
+        let main = document
+            .select(&Selector::parse("main").unwrap())
             .next()
             .unwrap();
-        let summary = document
-            .select(
-                &Selector::parse("main #profile-summary .m-profileSummary__displayName").unwrap(),
-            )
-            .next()
-            .unwrap();
-        assert_eq!(tab.text().collect::<String>(), expected);
+        let headings = Selector::parse("#profile-summary header h1").unwrap();
+        let mut names = main.select(&headings);
+        let heading = names.next().unwrap();
+        assert_eq!(heading.text().collect::<String>(), expected);
+        assert_eq!(heading.child_elements().count(), 0);
+        assert!(names.next().is_none());
+        let before_posts = Selector::parse(".o-mainBarTimeline > :not(#timeline-posts)").unwrap();
         assert_eq!(
-            tab.text().collect::<String>(),
-            summary.text().collect::<String>()
-        );
-        assert_eq!(tab.child_elements().count(), 0);
-        assert_eq!(
-            document
-                .select(&Selector::parse(".o-mainBarTimeline__feedLink").unwrap())
+            main.select(&before_posts)
+                .flat_map(|element| element.text())
+                .filter(|text| *text == expected)
                 .count(),
             1
         );
+        for selector in [
+            "#profile-summary header a[aria-label='Back'][href='/']",
+            &format!(
+                "#profile-summary header a[aria-label='Atom feed'][href='/profile/{}/atom.xml']",
+                id.to_short()
+            ),
+            "#profile-summary ~ #timeline-posts",
+        ] {
+            assert_eq!(main.select(&Selector::parse(selector).unwrap()).count(), 1);
+        }
+
+        let bio = main
+            .select(&Selector::parse("#profile-summary .m-profileSummary__bio").unwrap())
+            .next();
+        assert_eq!(bio.is_some(), id == viewer);
+        if let Some(bio) = bio {
+            let link = Selector::parse("a[href='https://example.com']").unwrap();
+            assert_eq!(
+                bio.select(&link).next().unwrap().text().collect::<String>(),
+                "Example"
+            );
+        }
     }
 }
 
@@ -141,7 +156,7 @@ async fn profile_summary_actions_are_only_rendered_on_profile_pages() {
         assert_eq!(document.select(&message).next().is_some(), id != viewer);
         assert_eq!(document.select(&follow).next().is_some(), id != viewer);
         let actions = document
-            .select(&Selector::parse("#profile-summary > .m-profileSummary__buttons").unwrap())
+            .select(&Selector::parse("#profile-summary header .m-profileSummary__buttons").unwrap())
             .next();
         assert_eq!(actions.is_some(), id != viewer);
         if let Some(actions) = actions {
@@ -237,6 +252,11 @@ async fn navigation_tabs_have_icons_and_accessible_labels_without_javascript() {
     let response = driver.get("/following").await;
     assert_eq!(response.status(), 200);
     let document = Html::parse_document(&response.text().await.unwrap());
+    let nav = document
+        .select(&Selector::parse("nav[aria-label='Primary']").unwrap())
+        .next()
+        .unwrap();
+    assert!(!nav.text().any(|text| text.trim() == "Browse"));
 
     for (selector, label) in [
         (".o-topNav__item[href='/']", "Home"),
@@ -456,7 +476,7 @@ async fn navigation_tabs_have_icons_and_accessible_labels_without_javascript() {
         "Messages must not carry separate timeline-navigation sizing"
     );
     assert!(stylesheet.contains(
-        ".o-mainBarTimeline__tabs>.o-mainBarTimeline__back,\n.o-mainBarTimeline__tabs>.o-mainBarTimeline__feedLink {\n  flex: 0 0 auto;\n  padding-inline: 1rem;\n}"
+        ".o-mainBarTimeline__tabs>.o-mainBarTimeline__back {\n  flex: 0 0 auto;\n  padding-inline: 1rem;\n}"
     ));
     assert!(stylesheet.contains(
         ".o-mainBarTimeline__pendingNotifications,\n.o-mainBarTimeline__newCount {\n  padding: 0 .1rem;\n}"
