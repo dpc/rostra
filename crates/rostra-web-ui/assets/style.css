@@ -680,11 +680,6 @@ img.u-userImage {
   width: 100%;
 }
 
-.o-mainBarTimeline__pendingNotifications,
-.o-mainBarTimeline__newCount {
-  padding: 0 .1rem;
-}
-
 .o-mainBarTimeline.-hideReplies .o-mainBarTimeline__item.-reply {
   display: none;
 }
@@ -2129,8 +2124,24 @@ emoji-picker {
   }
 }
 
-.o-mainBarTimeline__newCount:empty,
-.o-mainBarTimeline__pendingNotifications:empty {
+.o-mainBarTimeline__countBadge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding-inline: 0.25rem;
+  border-radius: 999px;
+  background-color: color-mix(in oklab, var(--color-link) 12%, var(--color-bg-default));
+  color: var(--color-link);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.o-mainBarTimeline__countBadge:empty {
   display: none;
 }
 

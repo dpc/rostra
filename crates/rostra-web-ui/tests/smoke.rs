@@ -299,7 +299,7 @@ async fn navigation_tabs_have_icons_and_accessible_labels_without_javascript() {
         .unwrap();
     assert!(
         notifications
-            .select(&Selector::parse(".o-mainBarTimeline__pendingNotifications[x-text]").unwrap())
+            .select(&Selector::parse(".o-mainBarTimeline__countBadge[x-text]").unwrap())
             .next()
             .is_some(),
         "the dynamic notification count should remain inside the link's accessible name"
@@ -477,9 +477,6 @@ async fn navigation_tabs_have_icons_and_accessible_labels_without_javascript() {
     );
     assert!(stylesheet.contains(
         ".o-mainBarTimeline__tabs>.o-mainBarTimeline__back {\n  flex: 0 0 auto;\n  padding-inline: 1rem;\n}"
-    ));
-    assert!(stylesheet.contains(
-        ".o-mainBarTimeline__pendingNotifications,\n.o-mainBarTimeline__newCount {\n  padding: 0 .1rem;\n}"
     ));
     assert!(stylesheet.contains(
         ".o-shoutbox {\n  display: flex;\n  flex-direction: column;\n  container-type: inline-size;"

@@ -1505,7 +1505,7 @@ document.addEventListener("alpine:init", () => {
       }
     },
     formatCount(count) {
-      return count > 9 ? " (9+)" : count > 0 ? ` (${count})` : "";
+      return count > 99 ? "99+" : count > 0 ? String(count) : "";
     },
   }));
 

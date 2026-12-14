@@ -88,16 +88,12 @@ fn timeline_tab_links(active: &str, counts: super::timeline::PendingCounts, live
                 span ."o-mainBarTimeline__tabIcon" .(format!("-{key}")) aria-hidden="true" {}
                 span ."o-mainBarTimeline__tabLabel" { (label) }
                 @if key != "news" {
-                    span .(if key == "notifications" {
-                        "o-mainBarTimeline__pendingNotifications"
-                    } else {
-                        "o-mainBarTimeline__newCount"
-                    })
+                    span ."o-mainBarTimeline__countBadge"
                         x-text=[live.then(|| format!("formatCount({key})"))]
                     {
                         @if count > 0 {
                             (count.min(99))
-                            @if count >= 99 { "+" }
+                            @if count > 99 { "+" }
                         }
                     }
                 }

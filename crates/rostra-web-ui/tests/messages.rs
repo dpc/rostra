@@ -1504,6 +1504,18 @@ async fn live_conversation_fragments_append_incoming_and_keep_session_authority(
     .await
     .unwrap();
     let live_url = format!("{path}?after_sequence={initial_cursor}");
+    let badge = Selector::parse("nav a[href='/messages'] .o-mainBarTimeline__countBadge").unwrap();
+    let following = Html::parse_document(&alice.get("/following").await.text().await.unwrap());
+    assert_eq!(
+        following
+            .select(&badge)
+            .next()
+            .unwrap()
+            .text()
+            .collect::<String>(),
+        "2",
+        "ordinary navigation should show the unread count without parentheses"
+    );
     let response = alice.ajax_get(&live_url).await;
     assert_eq!(response.status(), StatusCode::OK);
     private_headers(&response);
