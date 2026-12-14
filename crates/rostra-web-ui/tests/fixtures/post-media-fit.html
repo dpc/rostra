@@ -36,8 +36,8 @@
     <script>
       window.addEventListener("load", () => {
         const near = (a, b) => Math.abs(a - b) < 1;
-        const tabs = document.querySelector(".o-mainBarTimeline__tabs");
-        const space = innerHeight - tabs.getBoundingClientRect().height;
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const halfAvailableHeight = (innerHeight - 4 * rem) / 2;
         const assert = (condition, message) => {
           if (!condition) throw new Error(message);
         };
@@ -49,14 +49,21 @@
               ? media.naturalWidth / media.naturalHeight
               : media instanceof HTMLVideoElement ? 1000 / 1600 : 16 / 9;
             const iframe = media instanceof HTMLIFrameElement;
-            const heightLimit = iframe ? Math.max(200, space) : space;
-            assert(bounds.height > 0 && bounds.height <= heightLimit, "Media fits below the sticky tabs");
+            const heightLimit = iframe ? Math.max(200, halfAvailableHeight) : halfAvailableHeight;
+            assert(bounds.height > 0 && bounds.height <= heightLimit + 1,
+              "Media fits within half the available height, respecting YouTube's minimum");
             assert(bounds.width <= parent.width, "Media fits the post width");
             assert(near(bounds.left + bounds.width / 2, parent.left + parent.width / 2), "Media is centered");
             const expectedHeight = iframe ? Math.max(200, bounds.width / ratio) : bounds.width / ratio;
             assert(near(bounds.height, expectedHeight), "Media preserves its aspect ratio within player limits");
           }
-          assert(near(document.querySelector("[alt='Small image']").width, 160), "Small images stay intrinsic");
+          const portrait = document.querySelector("[alt='Portrait']");
+          const portraitHeight = Math.min(halfAvailableHeight, portrait.naturalHeight,
+            portrait.parentElement.getBoundingClientRect().width * portrait.naturalHeight / portrait.naturalWidth);
+          assert(near(portrait.height, portraitHeight), "Portraits use the space available within the cap");
+          const small = document.querySelector("[alt='Small image']");
+          assert(near(small.width, small.naturalWidth *
+            Math.min(1, halfAvailableHeight / small.naturalHeight)), "Small images never upscale");
           assert(document.querySelector("[title='Unexpanded video']").offsetHeight === 0, "Unexpanded video stays hidden");
           assert(document.querySelector(".m-xPostFrame").offsetHeight === 900, "X retains its document height");
           const narrowLink = document.getElementById("narrow-link");

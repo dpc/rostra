@@ -1032,8 +1032,8 @@ emoji-picker {
 }
 
 .m-postView__content {
-  /* Leave room for the sticky timeline tabs and a small gap. */
-  --post-media-max-height: calc(100dvh - 4rem);
+  /* Use half the space left after reserving room for the sticky tabs and a gap. */
+  --post-media-max-height: calc((100dvh - 4rem) / 2);
   word-break: break-word;
 }
 
