@@ -1,10 +1,12 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use axum::extract::{OriginalUri, Path, Query, State};
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum_extra::extract::Form;
 use maud::{Markup, PreEscaped, html};
 use rostra_client::ClientRef;
+use rostra_client::error::PostError;
 use rostra_client_db::social::SocialPostRecord;
 use rostra_client_db::{EventContentAvailability, IdSocialProfileRecord, QuotaPruneReason};
 use rostra_core::event::{EventExt as _, PersonaTag, SocialPost};
@@ -13,7 +15,7 @@ use rostra_core::{ExternalEventId, ShortEventId, Timestamp};
 use serde::Deserialize;
 use snafu::ResultExt as _;
 use tower_cookies::Cookies;
-use tracing::debug;
+use tracing::{debug, warn};
 use url::Url;
 
 use super::unlock::session::{RoMode, UserSession};
@@ -24,9 +26,9 @@ use crate::error::{
 use crate::html_utils::re_typeset;
 use crate::layout::OpenGraphMeta;
 use crate::routes::url::{
-    EventPathId, RostraPathId, post_delete_url, post_edit_cancel_url, post_edit_url,
-    post_fetch_url, post_heart_reaction_url, post_reaction_delete_url, post_url, profile_url,
-    redirect_to_canonical,
+    EventPathId, RostraPathId, post_delete_url, post_edit_cancel_url, post_edit_preview_url,
+    post_edit_url, post_fetch_url, post_heart_reaction_url, post_reaction_delete_url, post_url,
+    profile_url, redirect_to_canonical,
 };
 use crate::util::extractors::AjaxRequest;
 use crate::util::time::{format_timestamp, format_timestamp_iso};
@@ -96,18 +98,34 @@ pub struct EditPostQuery {
     post_target_id: Option<String>,
 }
 
+/// Draft and display context carried between the editor and preview.
 #[derive(Deserialize)]
 pub struct EditPostInput {
+    /// Draft body.
     content: String,
+    /// Thread containing the edited post or comment.
     post_thread_id: ShortEventId,
+    /// DOM slot for the edited post or comment.
     post_target_id: String,
+    /// Currently selected persona tags.
+    #[serde(default)]
+    persona_tags: Vec<String>,
+    /// Return to the editor instead of publishing.
+    #[serde(default)]
+    back: bool,
 }
 
-#[derive(Deserialize)]
-pub struct EditPostPreviewInput {
-    content: String,
-    post_thread_id: ShortEventId,
-    event_id: ShortEventId,
+impl EditPostInput {
+    fn selected_tags(&self, original: &SocialPost) -> BTreeSet<PersonaTag> {
+        if original.news {
+            original.persona_tags()
+        } else {
+            self.persona_tags
+                .iter()
+                .filter_map(|tag| PersonaTag::new(tag).ok())
+                .collect()
+        }
+    }
 }
 
 /// Rendering context retained while a reaction dialog updates its source post.
@@ -1057,32 +1075,19 @@ fn render_post_error_id(post_target_id: &str, message: &str) -> Markup {
     }
 }
 
-fn focus_on_edit_post_content(textarea_id: &str) -> Markup {
-    html! {
-        script {
-            (PreEscaped(format!(r#"
-                (function() {{
-                    document.getElementById('{textarea_id}')?.focus();
-                }})()
-            "#)))
-        }
-    }
-}
-
 fn render_inline_edit_post_form(
     author_id: RostraId,
     event_id: ShortEventId,
     post_thread_id: ShortEventId,
     post_target_id: &str,
     content: &str,
+    persona_tags: &BTreeSet<PersonaTag>,
     error: Option<&str>,
 ) -> Markup {
     let textarea_id = format!("edit-post-content-{post_thread_id}-{event_id}");
-    let save_ajax = fragment::AjaxLoadingAttrs::for_class("m-inlineReply__previewButton");
+    let preview_ajax = fragment::AjaxLoadingAttrs::for_class("m-inlineReply__previewButton");
     let cancel_ajax = fragment::AjaxLoadingAttrs::for_document_class("m-inlineReply__cancelButton");
     let cancel_form_id = format!("edit-post-cancel-{post_thread_id}-{event_id}");
-    let preview_form_id = format!("edit-post-preview-form-{post_thread_id}-{event_id}");
-    let preview_id = format!("edit-post-preview-{post_thread_id}-{event_id}");
 
     html! {
         div id=(post_target_id) ."m-postView" {
@@ -1091,37 +1096,23 @@ fn render_inline_edit_post_form(
                     div ."error" { (error) }
                 }
 
-                form id=(preview_form_id)
-                    action="/post/edit_preview"
-                    method="post"
-                    x-target=(preview_id)
-                    style="display: none;"
-                {
-                    input type="hidden" name="content" value=(content) {}
-                    input type="hidden" name="post_thread_id" value=(post_thread_id) {}
-                    input type="hidden" name="event_id" value=(event_id) {}
-                }
-
                 form ."m-inlineReply__form"
-                    action=(post_edit_url(author_id, event_id))
+                    action=(post_edit_preview_url(author_id, event_id))
                     method="post"
-                    x-target=(format!("{} ajax-scripts", post_target_id))
-                    "@ajax:before"=(save_ajax.before)
-                    "@ajax:after"=(save_ajax.after)
+                    x-target="post-preview-dialog"
+                    "@ajax:before"=(preview_ajax.before)
+                    "@ajax:after"=(preview_ajax.after)
                 {
                     input type="hidden" name="post_thread_id" value=(post_thread_id) {}
                     input type="hidden" name="post_target_id" value=(post_target_id) {}
+                    @for tag in persona_tags {
+                        input type="hidden" name="persona_tags" value=(tag.as_str()) {}
+                    }
 
                     div ."m-inlineReply__textareaWrapper"
                         x-data="textAutocomplete"
                         style="position: relative;"
                     {
-                        @let input_handler = format!(r#"
-                            handleInput($event);
-                            const previewForm = document.getElementById('{preview_form_id}');
-                            previewForm.querySelector('input[name=content]').value = $el.value;
-                            previewForm.requestSubmit();
-                        "#);
                         textarea
                             id=(textarea_id)
                             ."m-inlineReply__content"
@@ -1129,10 +1120,12 @@ fn render_inline_edit_post_form(
                             placeholder="Edit post..."
                             dir="auto"
                             autocomplete="off"
-                            "@input"=(input_handler)
+                            required
+                            autofocus
+                            "@input"="handleInput($event)"
                             "@keydown"="handleKeydown($event)"
                             "x-on:keyup.enter.ctrl"="$el.form.requestSubmit()"
-                        { (content) }
+                        { ("\n")(content) }
                     }
 
                     div ."m-inlineReply__footer" {
@@ -1141,8 +1134,8 @@ fn render_inline_edit_post_form(
                                 .form(&cancel_form_id)
                                 .call())
                         }
-                        (fragment::button("m-inlineReply__previewButton", "Save")
-                            .title("Save post (Ctrl+Enter)")
+                        (fragment::button("m-inlineReply__previewButton", "Preview")
+                            .title("Preview post (Ctrl+Enter)")
                             .call())
                     }
                 }
@@ -1158,15 +1151,30 @@ fn render_inline_edit_post_form(
                     input type="hidden" name="post_thread_id" value=(post_thread_id) {}
                     input type="hidden" name="post_target_id" value=(post_target_id) {}
                 }
-
-                div id=(preview_id) ."m-inlineReply__preview" {}
-
-                (focus_on_edit_post_content(&textarea_id))
             }
         }
     }
 }
 
+async fn standalone_edit_page(
+    state: &UiState,
+    session: &UserSession,
+    editor: Markup,
+) -> RequestResult<Markup> {
+    state
+        .render_nojs_full_page(
+            session,
+            "Edit Post",
+            html! {
+                (editor)
+                div id="post-preview-dialog" ."o-previewDialog" {}
+                div id="ajax-scripts" {}
+            },
+        )
+        .await
+}
+
+/// Load an editor for the current account's post or comment.
 pub async fn get_edit_post(
     state: State<SharedState>,
     session: UserSession,
@@ -1231,24 +1239,22 @@ pub async fn get_edit_post(
         query.post_thread_id,
         &post_target_id,
         content,
+        &post_record.content.persona_tags(),
         None,
     );
 
     if is_ajax {
         Ok(Maud(form).into_response())
     } else {
-        Ok(Maud(
-            state
-                .render_nojs_full_page(&session, "Edit Post", form)
-                .await?,
-        )
-        .into_response())
+        Ok(Maud(standalone_edit_page(&state, &session, form).await?).into_response())
     }
 }
 
+/// Discard an edit and return to the existing post.
 pub async fn get_edit_post_cancel(
     state: State<SharedState>,
     session: UserSession,
+    AjaxRequest(is_ajax): AjaxRequest,
     OriginalUri(original_uri): OriginalUri,
     Path((author_id, event_id)): Path<(PostAuthorId, EventPathId)>,
     Query(query): Query<EditPostQuery>,
@@ -1285,6 +1291,10 @@ pub async fn get_edit_post_cancel(
         }
     }
 
+    if !is_ajax {
+        return Ok(axum::response::Redirect::to(&post_url(author_id, event_id)).into_response());
+    }
+
     Ok(Maud(
         state
             .render_post_view(&client, author_id)
@@ -1304,39 +1314,32 @@ pub async fn get_edit_post_cancel(
     .into_response())
 }
 
-pub async fn post_edit_post_preview(
-    state: State<SharedState>,
-    session: UserSession,
-    Form(form): Form<EditPostPreviewInput>,
-) -> RequestResult<impl IntoResponse> {
-    let client_handle = state.client(session.id()).await?;
-    let client = client_handle.client_ref()?;
-    let self_id = client.rostra_id();
-    let preview_id = format!(
-        "edit-post-preview-{}-{}",
-        form.post_thread_id, form.event_id
-    );
-
-    Ok(Maud(html! {
-        @if !form.content.is_empty() {
-            div id=(preview_id) ."m-inlineReply__preview -active" {
-                (state.render_post_context(
-                    &client,
-                    self_id,
-                    )
-                    .content(&form.content)
-                    .timestamp(rostra_core::Timestamp::now())
-                    .ro(state.ro_mode(&session))
-                    .call().await?)
-                (re_typeset())
-            }
-        } @else {
-            div id=(preview_id) ."m-inlineReply__preview" {}
-        }
-    }))
+async fn resolve_owned_edit(
+    client: &ClientRef<'_>,
+    author_id: PostAuthorId,
+    event_id: EventPathId,
+) -> RequestResult<SocialPostRecord<SocialPost>> {
+    let author_id = author_id
+        .resolve(client.db())
+        .await
+        .ok_or_else(post_not_found)?;
+    if author_id != client.rostra_id() {
+        return Err(post_not_found());
+    }
+    let event_id = event_id
+        .resolve(client.db())
+        .await
+        .ok_or_else(post_not_found)?;
+    client
+        .db()
+        .get_social_post(event_id)
+        .await
+        .filter(|record| record.author == author_id)
+        .ok_or_else(post_not_found)
 }
 
-pub async fn post_edit_post(
+/// Render the replacement draft and its selected tags without publishing it.
+pub async fn post_edit_post_preview(
     state: State<SharedState>,
     session: UserSession,
     AjaxRequest(is_ajax): AjaxRequest,
@@ -1345,53 +1348,157 @@ pub async fn post_edit_post(
 ) -> RequestResult<impl IntoResponse> {
     let client_handle = state.client(session.id()).await?;
     let client = client_handle.client_ref()?;
-    let author_id = author_id
-        .resolve(client.db())
-        .await
-        .ok_or_else(post_not_found)?;
-    let event_id = event_id
-        .resolve(client.db())
-        .await
-        .ok_or_else(post_not_found)?;
-
-    if form.content.trim().is_empty() {
-        return Ok(Maud(html! {
-            (render_inline_edit_post_form(
-                author_id,
-                event_id,
-                form.post_thread_id,
-                &form.post_target_id,
-                &form.content,
-                Some("Post content cannot be empty"),
-            ))
-            div id="ajax-scripts" {}
-        }));
+    let post_record = resolve_owned_edit(&client, author_id, event_id).await?;
+    if state.ro_mode(&session).is_ro() {
+        return Err(ReadOnlyModeSnafu.build());
     }
+    Ok(Maud(
+        render_edit_preview(
+            &state,
+            &client,
+            &session,
+            &post_record,
+            &form,
+            is_ajax,
+            None,
+        )
+        .await?,
+    ))
+}
 
-    let id_secret = state
-        .signer(session.session_token())
-        .ok_or_else(|| ReadOnlyModeSnafu.build())?;
+async fn render_edit_preview(
+    state: &UiState,
+    client: &ClientRef<'_>,
+    session: &UserSession,
+    post_record: &SocialPostRecord<SocialPost>,
+    form: &EditPostInput,
+    is_ajax: bool,
+    error: Option<&str>,
+) -> RequestResult<Markup> {
+    let self_id = client.rostra_id();
+    let selected_tags = form.selected_tags(&post_record.content);
+    let mut available_tags = client.db().get_persona_tags_for_id(self_id).await;
+    available_tags.extend(PersonaTag::defaults());
+    available_tags.extend(selected_tags.iter().cloned());
 
-    let Some(post_record) = client.db().get_social_post(event_id).await else {
-        return Ok(Maud(html! {
-            (render_post_error_id(&form.post_target_id, "Post not found"))
-            div id="ajax-scripts" {}
-        }));
+    let blank = form.content.trim().is_empty();
+    let preview = if blank {
+        html! { p ."error" { "Post content cannot be empty" } }
+    } else {
+        state
+            .render_post_context(client, self_id)
+            .persona_tags(&selected_tags)
+            .content(&form.content)
+            .maybe_url(post_record.content.url.as_ref())
+            .maybe_title(post_record.content.title.as_deref())
+            .timestamp(Timestamp::now())
+            .ro(state.ro_mode(session))
+            .call()
+            .await?
     };
 
-    if author_id != client.rostra_id() || post_record.author != client.rostra_id() {
+    let ajax_attrs = fragment::AjaxLoadingAttrs::for_class("o-previewDialog__submitButton");
+    let ajax_before = format!(
+        "if (busy) {{ $event.preventDefault(); return; }} busy = true; {}",
+        ajax_attrs.before
+    );
+    let ajax_after = format!("busy = false; {}", ajax_attrs.after);
+    let x_target = format!("post-preview-dialog {} ajax-scripts", form.post_target_id);
+    let actions = html! {
+        form ."o-previewDialog__form"
+            action=(post_edit_url(self_id, post_record.event_id))
+            method="post"
+            x-target=[is_ajax.then_some(x_target)]
+            "x-target.error"=[is_ajax.then_some("post-preview-dialog")]
+            x-data=[is_ajax.then_some("{ busy: false }")]
+            "x-on:keyup.enter.ctrl.shift.window"=[(is_ajax && !blank).then_some("if (!busy) $el.requestSubmit()")]
+            "@ajax:before"=[is_ajax.then_some(ajax_before)]
+            "@ajax:after"=[is_ajax.then_some(ajax_after)]
+        {
+            @if let Some(error) = error {
+                p ."error" role="alert" { (error) }
+            }
+            input type="hidden" name="content" value=(form.content) {}
+            input type="hidden" name="post_thread_id" value=(form.post_thread_id) {}
+            input type="hidden" name="post_target_id" value=(form.post_target_id) {}
+            div ."o-previewDialog__actionContainer" {
+                @if !post_record.content.news {
+                    div ."o-previewDialog__personaContainer" {
+                        (fragment::persona_tag_select("persona_tags")
+                            .available_tags(&available_tags)
+                            .selected_tags(&selected_tags)
+                            .id("post-persona-tags")
+                            .call())
+                    }
+                }
+                div ."o-previewDialog__actionButtons" {
+                    (fragment::button("o-previewDialog__cancelButton", "Back")
+                        .name("back")
+                        .value("true")
+                        .maybe_disabled_expression(is_ajax.then_some("busy"))
+                        .call())
+                    @if !blank {
+                        (fragment::button("o-previewDialog__submitButton", "Save")
+                            .maybe_disabled_expression(is_ajax.then_some("busy"))
+                            .call())
+                    }
+                }
+            }
+        }
+    };
+
+    if is_ajax {
+        Ok(fragment::post_preview_dialog(preview, actions, true))
+    } else {
+        let body = html! {
+            div ."o-mainBarTimeline__item" { (preview) }
+            div ."o-mainBarTimeline__item" { (actions) }
+        };
+        state
+            .render_nojs_full_page(session, "Post Preview", body)
+            .await
+    }
+}
+
+/// Publish a replacement, or return from preview to editing the same draft.
+pub async fn post_edit_post(
+    state: State<SharedState>,
+    session: UserSession,
+    AjaxRequest(is_ajax): AjaxRequest,
+    Path((author_id, event_id)): Path<(PostAuthorId, EventPathId)>,
+    Form(form): Form<EditPostInput>,
+) -> RequestResult<axum::response::Response> {
+    let client_handle = state.client(session.id()).await?;
+    let client = client_handle.client_ref()?;
+    let post_record = resolve_owned_edit(&client, author_id, event_id).await?;
+    let author_id = post_record.author;
+    let event_id = post_record.event_id;
+
+    let persona_tags = form.selected_tags(&post_record.content);
+
+    let blank = form.content.trim().is_empty();
+    if form.back || blank {
+        let editor = render_inline_edit_post_form(
+            author_id,
+            event_id,
+            form.post_thread_id,
+            &form.post_target_id,
+            &form.content,
+            &persona_tags,
+            (blank && !form.back).then_some("Post content cannot be empty"),
+        );
+        if !is_ajax {
+            return Ok(Maud(standalone_edit_page(&state, &session, editor).await?).into_response());
+        }
         return Ok(Maud(html! {
-            (render_post_error_id(&form.post_target_id, "You can only edit your own posts"))
+            div id="post-preview-dialog" ."o-previewDialog" {}
+            (editor)
             div id="ajax-scripts" {}
-        }));
+        })
+        .into_response());
     }
 
-    let persona_tags = post_record.content.persona_tags();
-    let content = rostra_core::event::SocialPost::new_text(
-        form.content.clone(),
-        post_record.reply_to,
-        persona_tags.clone(),
-    );
+    let content = SocialPost::new_text(form.content.clone(), post_record.reply_to, persona_tags);
     let content = if post_record.content.news {
         content.with_news_fields(
             post_record.content.url.clone(),
@@ -1400,30 +1507,59 @@ pub async fn post_edit_post(
     } else {
         content
     };
+    let persona_tags = content.persona_tags();
 
-    let event = client
-        .publish_event(id_secret, content)
-        .replace(post_record.event_id)
-        .call()
-        .await?;
+    let result = match state.signer(session.session_token()) {
+        Some(signer) => {
+            client
+                .publish_event(signer, content)
+                .replace(event_id)
+                .call()
+                .await
+        }
+        None => Err(PostError::SigningUnavailable),
+    };
+    let event = match result {
+        Ok(event) => event,
+        Err(error) => {
+            let (status, message) = match error {
+                PostError::Validation { source } => {
+                    (StatusCode::BAD_REQUEST, source.public_message)
+                }
+                PostError::SigningBusy | PostError::SigningUnavailable => {
+                    (StatusCode::SERVICE_UNAVAILABLE, error.to_string())
+                }
+                _ => {
+                    warn!(%error, %event_id, "Failed to save post edit");
+                    (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "Could not save the edit".to_owned(),
+                    )
+                }
+            };
+            let preview = render_edit_preview(
+                &state,
+                &client,
+                &session,
+                &post_record,
+                &form,
+                is_ajax,
+                Some(&message),
+            )
+            .await?;
+            return Ok((status, Maud(preview)).into_response());
+        }
+    };
     let new_event_id = event.event_id.to_short();
 
     if !is_ajax {
-        return Ok(Maud(html! {
-            (maud::DOCTYPE)
-            html {
-                head {
-                    meta http-equiv="refresh" content=(format!("0;url={}", post_url(author_id, new_event_id))) {}
-                }
-                body {
-                    p { "Post edited. Redirecting..." }
-                    a href=(post_url(author_id, new_event_id)) { "Click here if not redirected." }
-                }
-            }
-        }));
+        return Ok(
+            axum::response::Redirect::to(&post_url(author_id, new_event_id)).into_response(),
+        );
     }
 
     Ok(Maud(html! {
+        div id="post-preview-dialog" ."o-previewDialog" {}
         (state.render_post_view(
             &client,
             author_id,
@@ -1451,7 +1587,8 @@ pub async fn post_edit_post(
             }
             (re_typeset())
         }
-    }))
+    })
+    .into_response())
 }
 
 pub async fn fetch_missing_post(

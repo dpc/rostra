@@ -38,15 +38,19 @@ fn post_editor_advertises_its_existing_ctrl_enter_shortcut() {
             ShortEventId::from_bytes([44; 16]),
             "post-target",
             "Post content",
+            &BTreeSet::new(),
             None,
         )
         .into_string(),
     );
-    let save = document
+    let preview = document
         .select(&Selector::parse(".m-inlineReply__previewButton").unwrap())
         .next()
-        .expect("post editor should render Save");
-    assert_eq!(save.value().attr("title"), Some("Save post (Ctrl+Enter)"));
+        .expect("post editor should render Preview");
+    assert_eq!(
+        preview.value().attr("title"),
+        Some("Preview post (Ctrl+Enter)")
+    );
 
     let textarea = document
         .select(&Selector::parse(".m-inlineReply__content").unwrap())

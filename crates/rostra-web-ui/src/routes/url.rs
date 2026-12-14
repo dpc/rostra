@@ -156,6 +156,11 @@ pub(crate) fn post_edit_url(author: RostraId, event_id: ShortEventId) -> String 
     format!("{}/edit", post_url(author, event_id))
 }
 
+/// Return the canonical relative URL for previewing a post edit.
+pub(crate) fn post_edit_preview_url(author: RostraId, event_id: ShortEventId) -> String {
+    format!("{}/preview", post_edit_url(author, event_id))
+}
+
 /// Return the canonical relative URL for deleting a post.
 pub(crate) fn post_delete_url(author: RostraId, event_id: ShortEventId) -> String {
     format!("{}/delete", post_url(author, event_id))

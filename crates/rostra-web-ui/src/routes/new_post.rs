@@ -354,80 +354,74 @@ pub async fn post_post_preview_dialog(
 
     // AJAX path: return the dialog overlay fragment
     if is_ajax {
-        return Ok(Maud(html! {
-            dialog id="post-preview-dialog" ."o-previewDialog -active"
-                data-explicit-dismiss[!form.news]
-                aria-labelledby="post-preview-title" {
-                div ."o-previewDialog__content" {
-                    h4 id="post-preview-title" tabindex="-1" ."o-previewDialog__title" { "Post Preview" }
-                    div ."o-previewDialog__post" {
-                        (preview_content)
+        let ajax_attrs = fragment::AjaxLoadingAttrs::for_class("o-previewDialog__submitButton");
+        let x_target =
+            if let (Some(post_thread_id), Some(reply_to)) = (form.post_thread_id, form.reply_to) {
+                let reply_to_id = reply_to.event_id().to_short();
+                let form_id = post_inline_reply_form_html_id(post_thread_id, reply_to_id);
+                let preview_id = post_inline_reply_preview_html_id(post_thread_id, reply_to_id);
+                let added_id = post_inline_reply_added_html_id(post_thread_id, reply_to_id);
+                format!("{form_id} {preview_id} {added_id} post-preview-dialog ajax-scripts")
+            } else if form.news {
+                "news-post-form post-preview-dialog new-post-preview new-post-added ajax-scripts"
+                    .to_string()
+            } else {
+                "new-post-form post-preview-dialog new-post-preview new-post-added ajax-scripts"
+                    .to_string()
+            };
+        let actions = html! {
+            form ."o-previewDialog__form"
+                action="/post"
+                method="post"
+                x-target=(x_target)
+                "x-on:keyup.enter.ctrl.shift.window"="$el.requestSubmit()"
+                "@ajax:before"=(ajax_attrs.before)
+                "@ajax:after"=(ajax_attrs.after)
+            {
+                input type="hidden" name="content" value=(form.content) {}
+                @if form.news {
+                    input type="hidden" name="news" value="true" {}
+                    @if let Some(title) = news_title.as_ref() {
+                        input type="hidden" name="title" value=(title) {}
                     }
-
-                    @let ajax_attrs = fragment::AjaxLoadingAttrs::for_class("o-previewDialog__submitButton");
-                    @let x_target = if let (Some(post_thread_id), Some(reply_to)) = (form.post_thread_id, form.reply_to) {
-                        let reply_to_id = reply_to.event_id().to_short();
-                        let form_id = post_inline_reply_form_html_id(post_thread_id, reply_to_id);
-                        let preview_id = post_inline_reply_preview_html_id(post_thread_id, reply_to_id);
-                        let added_id = post_inline_reply_added_html_id(post_thread_id, reply_to_id);
-                        format!("{form_id} {preview_id} {added_id} post-preview-dialog ajax-scripts")
-                    } else if form.news {
-                        "news-post-form post-preview-dialog new-post-preview new-post-added ajax-scripts".to_string()
-                    } else {
-                        "new-post-form post-preview-dialog new-post-preview new-post-added ajax-scripts".to_string()
-                    };
-                    div ."o-previewDialog__actions" {
-                        form ."o-previewDialog__form"
-                            action="/post"
-                            method="post"
-                            x-target=(x_target)
-                            "x-on:keyup.enter.ctrl.shift.window"="$el.requestSubmit()"
-                            "@ajax:before"=(ajax_attrs.before)
-                            "@ajax:after"=(ajax_attrs.after)
-                        {
-                            input type="hidden" name="content" value=(form.content) {}
-                            @if form.news {
-                                input type="hidden" name="news" value="true" {}
-                                @if let Some(title) = news_title.as_ref() {
-                                    input type="hidden" name="title" value=(title) {}
-                                }
-                                @if let Some(url) = news_url.as_ref() {
-                                    input type="hidden" name="url" value=(url.as_str()) {}
-                                }
-                            }
-                            @if let Some(reply_to) = form.reply_to {
-                                input type="hidden" name="reply_to" value=(reply_to) {}
-                            }
-                            @if let Some(post_thread_id) = form.post_thread_id {
-                                input type="hidden" name="post_thread_id" value=(post_thread_id) {}
-                            }
-
-                            div ."o-previewDialog__actionContainer" {
-                                div ."o-previewDialog__personaContainer" {
-                                    @if !form.news {
-                                        (fragment::persona_tag_select("persona_tags")
-                                            .available_tags(&persona_tags_for_id)
-                                            .selected_tags(&saved_persona_tags)
-                                            .id("post-persona-tags")
-                                            .call())
-                                    }
-                                }
-
-                                div ."o-previewDialog__actionButtons" {
-                                    (fragment::button("o-previewDialog__cancelButton", "Back")
-                                        .button_type("button")
-                                        .onclick("closeRostraDialog(document.getElementById('post-preview-dialog'))")
-                                        .call())
-
-                                    (fragment::button("o-previewDialog__submitButton", "Post").call())
-                                }
-                            }
-                        }
+                    @if let Some(url) = news_url.as_ref() {
+                        input type="hidden" name="url" value=(url.as_str()) {}
                     }
                 }
-                (re_typeset())
+                @if let Some(reply_to) = form.reply_to {
+                    input type="hidden" name="reply_to" value=(reply_to) {}
+                }
+                @if let Some(post_thread_id) = form.post_thread_id {
+                    input type="hidden" name="post_thread_id" value=(post_thread_id) {}
+                }
+
+                div ."o-previewDialog__actionContainer" {
+                    div ."o-previewDialog__personaContainer" {
+                        @if !form.news {
+                            (fragment::persona_tag_select("persona_tags")
+                                .available_tags(&persona_tags_for_id)
+                                .selected_tags(&saved_persona_tags)
+                                .id("post-persona-tags")
+                                .call())
+                        }
+                    }
+
+                    div ."o-previewDialog__actionButtons" {
+                        (fragment::button("o-previewDialog__cancelButton", "Back")
+                            .button_type("button")
+                            .onclick("closeRostraDialog(document.getElementById('post-preview-dialog'))")
+                            .call())
+
+                        (fragment::button("o-previewDialog__submitButton", "Post").call())
+                    }
+                }
             }
-        }));
+        };
+        return Ok(Maud(fragment::post_preview_dialog(
+            preview_content,
+            actions,
+            !form.news,
+        )));
     }
 
     // No-JS path: render full page with preview and submit form

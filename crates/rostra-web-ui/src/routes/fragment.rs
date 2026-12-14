@@ -423,6 +423,26 @@ pub fn ajax_button(
         .call()
 }
 
+/// Render the shared modal shell for previewing a post before publishing.
+pub(crate) fn post_preview_dialog(
+    preview: Markup,
+    actions: Markup,
+    explicit_dismiss: bool,
+) -> Markup {
+    html! {
+        dialog id="post-preview-dialog" ."o-previewDialog -active"
+            data-explicit-dismiss[explicit_dismiss]
+            aria-labelledby="post-preview-title" {
+            div ."o-previewDialog__content" {
+                h4 id="post-preview-title" tabindex="-1" ."o-previewDialog__title" { "Post Preview" }
+                div ."o-previewDialog__post" { (preview) }
+                div ."o-previewDialog__actions" { (actions) }
+            }
+            (crate::html_utils::re_typeset())
+        }
+    }
+}
+
 /// Renders a persona tag multi-select combobox widget.
 ///
 /// Without JS, the checkboxes are displayed as a plain visible list.
@@ -483,6 +503,7 @@ pub fn persona_tag_select(
 
                 input
                     ."m-personaTagSelect__addInput"
+                    ."u-requiresJs"
                     type="text"
                     placeholder="custom"
                     maxlength="32"

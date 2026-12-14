@@ -1849,17 +1849,34 @@ async fn post_urls_use_short_author_ids_and_redirect_long_urls() {
     );
 
     let event_id_string = event_id.to_string();
+    let draft = [
+        ("content", "Updated canonical post URL"),
+        ("post_thread_id", &event_id_string),
+        ("post_target_id", "post-target"),
+    ];
     let response = driver
         .post_form(
-            &format!("/post/{author}/{full_event_id}/edit"),
-            &[
-                ("content", "Updated canonical post URL"),
-                ("post_thread_id", &event_id_string),
-                ("post_target_id", "post-target"),
-            ],
+            &format!("/post/{author}/{full_event_id}/edit/preview"),
+            &draft,
         )
         .await;
     assert_eq!(response.status(), 200);
+    let document = Html::parse_document(&response.text().await.unwrap());
+    let action = format!(r#"form[action="{expected_post_url}/edit"][method="post"]"#);
+    assert!(
+        document
+            .select(&Selector::parse(&action).unwrap())
+            .next()
+            .is_some()
+    );
+
+    let response = driver
+        .post_form(&format!("/post/{author}/{full_event_id}/edit"), &draft)
+        .await;
+    assert_eq!(response.status(), 303);
+    let replacement = response.headers()[header::LOCATION].to_str().unwrap();
+    assert!(replacement.starts_with(&format!("/post/{}/", author.to_short())));
+    assert_ne!(replacement, expected_post_url);
 
     let response = driver
         .post_form(&format!("/post/{author}/{full_event_id}/delete"), &[])
