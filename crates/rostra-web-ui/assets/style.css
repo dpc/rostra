@@ -571,9 +571,6 @@ img.u-userImage {
 
 .o-topNav {
   display: flex;
-  flex-wrap: nowrap;
-  justify-content: space-between;
-  gap: 0.75rem;
 }
 
 .o-topNav__item {
@@ -582,6 +579,11 @@ img.u-userImage {
   gap: 0.25rem;
   min-width: 0;
   white-space: nowrap;
+}
+
+.o-topNav__item:not(:only-child) {
+  flex: 1;
+  justify-content: center;
 }
 
 .o-topNav__icon {
