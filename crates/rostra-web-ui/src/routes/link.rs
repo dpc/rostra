@@ -371,6 +371,7 @@ pub(super) async fn post_link_dialog(
         @if is_ajax {
             dialog id="post-preview-dialog" ."o-previewDialog -active"
                 aria-labelledby="link-dialog-title"
+                data-explicit-dismiss
                 data-link-request=(&form.link_request)
                 "@ajax:merge"="if (!$el.open && $event.detail.content.dataset.linkRequest === $el.dataset.linkRequest) $event.preventDefault()" {
                 div ."o-previewDialog__content" {

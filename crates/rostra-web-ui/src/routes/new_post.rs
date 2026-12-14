@@ -356,6 +356,7 @@ pub async fn post_post_preview_dialog(
     if is_ajax {
         return Ok(Maud(html! {
             dialog id="post-preview-dialog" ."o-previewDialog -active"
+                data-explicit-dismiss[!form.news]
                 aria-labelledby="post-preview-title" {
                 div ."o-previewDialog__content" {
                     h4 id="post-preview-title" tabindex="-1" ."o-previewDialog__title" { "Post Preview" }

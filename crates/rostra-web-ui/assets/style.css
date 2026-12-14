@@ -4319,6 +4319,7 @@ body.-keyboard-nav * {
 
 dialog.o-mediaList,
 dialog.o-previewDialog,
+dialog.o-followDialog,
 dialog.o-shortcutsDialog {
   border: 0;
   padding: 0;
@@ -4331,6 +4332,7 @@ dialog.o-shortcutsDialog {
 
 dialog.o-mediaList:not([open]),
 dialog.o-previewDialog:not([open]),
+dialog.o-followDialog:not([open]),
 dialog.o-shortcutsDialog:not([open]) {
   display: none;
 }
@@ -4339,6 +4341,10 @@ dialog.o-mediaList::backdrop,
 dialog.o-previewDialog::backdrop,
 dialog.o-shortcutsDialog::backdrop {
   background: rgba(0, 0, 0, 0.5);
+}
+
+dialog.o-followDialog::backdrop {
+  background: rgba(0, 0, 0, 0.7);
 }
 
 dialog.o-mediaList,

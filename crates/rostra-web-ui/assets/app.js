@@ -243,6 +243,7 @@ window.insertMediaSyntax = function (eventId, targetSelector) {
 
 const rostraDialogFocus = new WeakMap();
 let activeRostraDialog = null;
+const managedRostraDialogs = "dialog:is(.o-mediaList, .o-previewDialog, .o-imageDialog, .o-followDialog)";
 
 window.insertExternalLink = function (syntax) {
   const textarea = document.getElementById("new-post-content");
@@ -283,9 +284,7 @@ function syncRostraDialogs() {
     restoreRostraDialogFocus(activeRostraDialog);
   }
 
-  const dialog = document.querySelector(
-    "dialog.o-mediaList.-active, dialog.o-previewDialog.-active, dialog.o-imageDialog.-active",
-  );
+  const dialog = document.querySelector(`${managedRostraDialogs}.-active`);
   if (!dialog || dialog.open) return;
   rostraDialogFocus.set(dialog, document.activeElement);
   activeRostraDialog = dialog;
@@ -304,10 +303,12 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 document.addEventListener("cancel", (event) => {
-  if (event.target.matches("dialog.o-mediaList, dialog.o-previewDialog, dialog.o-imageDialog")) {
-    event.preventDefault();
-    closeRostraDialog(event.target);
-  }
+  const dialog = event.target;
+  if (!dialog.matches(managedRostraDialogs)) return;
+  event.preventDefault();
+  if (dialog.hasAttribute("data-explicit-dismiss") ||
+      dialog.querySelector("#media-upload-preview.-active")) return;
+  closeRostraDialog(dialog);
 }, true);
 
 function enlargePostImage(event) {
@@ -713,7 +714,7 @@ document.addEventListener(
     ["q", "Home"],
     ["Ctrl+Enter", "Preview / submit"],
     ["Ctrl+Shift+Enter", "Publish from preview"],
-    ["Esc", "Close / unfocus / cancel"],
+    ["Esc", "Dismiss suggestions, unfocus, or close viewing dialogs"],
     ["?", "Show this help"],
   ];
 
@@ -784,31 +785,14 @@ document.addEventListener(
 })();
 
 // =============================================================================
-// Escape key: blur new-post textarea, cancel inline reply
+// Escape can unfocus the main composer without discarding its contents.
 // =============================================================================
 
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
-
-  const el = document.activeElement;
-  if (!el || el.tagName !== "TEXTAREA") return;
-
-  // Inline reply textarea — click the cancel button
-  if (el.classList.contains("m-inlineReply__content")) {
-    e.preventDefault();
-    const reply = el.closest(".m-inlineReply");
-    if (reply) {
-      const cancelBtn = reply.querySelector(".m-inlineReply__cancelButton");
-      if (cancelBtn) cancelBtn.click();
-    }
-    return;
-  }
-
-  // New post textarea — just blur
-  if (el.classList.contains("m-newPostForm__content")) {
-    e.preventDefault();
-    el.blur();
-  }
+  if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+  if (!e.target.matches("textarea.m-newPostForm__content")) return;
+  e.preventDefault();
+  e.target.blur();
 });
 
 // =============================================================================
@@ -1056,8 +1040,7 @@ function applyAriaKeyShortcuts() {
     ["#timeline-posts", "j k ArrowDown ArrowUp"],
     ["#new-post-content", "n"],
     [".m-newPostForm__content", "Escape Control+Enter"],
-    [".m-inlineReply__content", "Escape Control+Enter"],
-    [".m-inlineReply__cancelButton", "Escape"],
+    [".m-inlineReply__content", "Control+Enter"],
     [".m-postView__repliesButton", "l ArrowRight"],
     [".m-postView__replyToButton", "r"],
     [".o-previewDialog__submitButton", "Control+Shift+Enter"],
@@ -1753,7 +1736,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     handleKeydown(event) {
-      if (!this.showDropdown) return;
+      if (!this.showDropdown || event.isComposing || event.keyCode === 229) return;
 
       if (
         event.key === "ArrowDown" ||

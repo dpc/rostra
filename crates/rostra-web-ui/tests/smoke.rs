@@ -1092,9 +1092,16 @@ async fn ajax_follow_editor_keeps_dialog_and_fragment_replacements() {
     assert!(!fragment.contains("<html"));
     let document = Html::parse_fragment(&fragment);
     let dialog = document
-        .select(&Selector::parse("#follow-dialog-content.-active").unwrap())
+        .select(&Selector::parse("dialog#follow-dialog-content[data-explicit-dismiss]").unwrap())
         .next()
         .unwrap();
+    let title_id = dialog.value().attr("aria-labelledby").unwrap();
+    assert!(
+        dialog
+            .select(&Selector::parse(&format!("#{title_id}[tabindex='-1']")).unwrap())
+            .next()
+            .is_some()
+    );
     let form = dialog
         .select(&Selector::parse("form[x-target]").unwrap())
         .next()

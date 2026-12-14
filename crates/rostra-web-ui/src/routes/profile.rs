@@ -141,10 +141,10 @@ pub async fn get_follow_dialog(
     if is_ajax {
         let ajax_attrs = fragment::AjaxLoadingAttrs::for_class("o-followDialog__submitButton");
         return Ok(Maud(html! {
-        div id="follow-dialog-content" ."o-followDialog -active" {
-            (fragment::dialog_escape_handler("follow-dialog-content"))
+        dialog id="follow-dialog-content" ."o-followDialog -active"
+            aria-labelledby="follow-dialog-title" data-explicit-dismiss {
             div ."o-followDialog__content" {
-                h4 ."o-followDialog__title" {
+                h4 id="follow-dialog-title" ."o-followDialog__title" tabindex="-1" {
                     "Following: "
                     (profile.display_name)
                 }
@@ -192,7 +192,7 @@ pub async fn get_follow_dialog(
                 div ."o-followDialog__actions" {
                     (fragment::button("o-followDialog__cancelButton", "Back")
                         .button_type("button")
-                        .onclick("document.querySelector('#follow-dialog-content').classList.remove('-active')")
+                        .onclick("closeRostraDialog(document.getElementById('follow-dialog-content'))")
                         .call())
 
                     (fragment::button("o-followDialog__submitButton", "Submit").call())

@@ -141,6 +141,8 @@
                       ROSTRA_APP_JS=${buildSrc}/crates/rostra-web-ui/assets/app.js \
                         node --test ${./crates/rostra-web-ui/tests/post-navigation.js}
                       ROSTRA_APP_JS=${buildSrc}/crates/rostra-web-ui/assets/app.js \
+                        node --test ${./crates/rostra-web-ui/tests/keyboard-dismissal.js}
+                      ROSTRA_APP_JS=${buildSrc}/crates/rostra-web-ui/assets/app.js \
                         node --test ${./crates/rostra-web-ui/tests/messages.js}
                       ROSTRA_BROWSER_IDENTITY_WASM=${browserIdentityWasm}/identity.wasm \
                         ROSTRA_BROWSER_IDENTITY_JS=${buildSrc}/crates/rostra-web-ui/assets/browser-identity.js \
