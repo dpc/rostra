@@ -90,11 +90,11 @@ async fn ordinary_shoutbox_validation_returns_a_complete_retry_page_without_publ
         assert!(page.starts_with("<!DOCTYPE html>"));
         let document = Html::parse_document(&page);
         assert!(page.contains("Shouts must be between 1 and 1000 bytes."));
-        assert_eq!(
+        assert!(
             document
-                .select(&Selector::parse("a[href='/shoutbox']").unwrap())
-                .count(),
-            1
+                .select(&Selector::parse("main a[href='/shoutbox']").unwrap())
+                .any(|link| link.text().eq(["Return to Shoutbox"])),
+            "validation page should offer a retry link in the main content"
         );
     }
 
