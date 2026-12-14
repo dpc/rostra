@@ -170,7 +170,7 @@ async fn private_workspace_uses_the_shared_shell_with_rich_content_resources() {
     let runtime = Selector::parse("head script[src]").unwrap();
     let top_nav_container = Selector::parse(".o-topNav").unwrap();
     let top_nav = Selector::parse(".o-topNav a").unwrap();
-    let tabs = Selector::parse(".o-mainBarTimeline__tabs a").unwrap();
+    let tabs = Selector::parse("nav .o-browse__links a").unwrap();
     let settings_nav = Selector::parse(".o-settingsNav a").unwrap();
     let links = |document: &Html, selector: &Selector| {
         document
@@ -255,12 +255,15 @@ async fn private_workspace_uses_the_shared_shell_with_rich_content_resources() {
                 document.select(&conversation_panel).next().is_some(),
                 "the conversation panel must remain a sibling of the shared navbar"
             );
+            let badges = document
+                .select(&Selector::parse("nav #direct-message-tabs").unwrap())
+                .next()
+                .expect("message updates must refresh the navigation counts");
+            assert_eq!(badges.value().attr("x-data"), None);
             let timeline_tabs = document
                 .select(
-                    &Selector::parse(
-                        "#direct-message-tabs.o-mainBarTimeline__tabs > .o-mainBarTimeline__back",
-                    )
-                    .unwrap(),
+                    &Selector::parse("main .o-mainBarTimeline__tabs > .o-mainBarTimeline__back")
+                        .unwrap(),
                 )
                 .next()
                 .expect("shared timeline tab bar");

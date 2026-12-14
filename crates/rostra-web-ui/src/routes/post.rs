@@ -499,10 +499,11 @@ pub async fn get_single_post(
             (re_typeset())
         };
 
-        let navbar = state.render_navbar(author, &session, false).await?;
+        let navbar = state.static_navbar(&session).await?;
         let main_content = html! {
             div ."o-mainBarTimeline" {
                 (crate::UiState::render_page_tab_bar("Post"))
+                (state.render_profile_summary(author, &session, ro, false).await?)
                 (body)
             }
         };

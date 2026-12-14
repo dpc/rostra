@@ -119,25 +119,12 @@ pub async fn get_shoutbox(
     let ws_url = format!(
         "websocket('/updates?followees=0&network=0&notifications=0&shoutbox=0&messages={messages}&on_shoutbox=true')"
     );
-    let badge_counts = format!(
-        "badgeCounts({{ followees: 0, network: 0, notifications: 0, shoutbox: 0, messages: {messages} }})"
-    );
-
     // Render the shoutbox content with chat-like layout
     let shoutbox_content = html! {
         div ."o-shoutbox"
             x-data=(ws_url)
         {
-            (super::fragment::timeline_tab_bar(
-                None,
-                Some(&badge_counts),
-                true,
-                super::fragment::timeline_tab_links(
-                    "shoutbox",
-                    super::timeline::PendingCounts { messages, ..Default::default() },
-                    true,
-                ),
-            ))
+            (UiState::render_page_tab_bar("Shoutbox"))
 
             // Scrollable messages area (oldest at top, newest at bottom)
             div ."o-shoutbox__messages" id="shoutbox-messages" {
@@ -283,12 +270,16 @@ pub async fn get_shoutbox(
     };
 
     // Full page layout (hide new post form since shoutbox has its own input)
-    let navbar = state
-        .timeline_common_navbar()
-        .session(&session)
-        .hide_new_post_form(true)
-        .call()
-        .await?;
+    let navbar = fragment::browse_navbar(
+        "shoutbox",
+        super::timeline::PendingCounts {
+            messages,
+            ..Default::default()
+        },
+        true,
+        state.render_self_profile_summary(&session).await?,
+        "/following#compose",
+    );
     let page_layout = state.render_page_layout(navbar, shoutbox_content);
 
     let content = html! {

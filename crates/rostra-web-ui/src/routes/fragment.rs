@@ -8,23 +8,13 @@ use std::collections::BTreeSet;
 use maud::{Markup, html};
 use rostra_core::event::PersonaTag;
 
-/// Render the shared timeline navigation frame around page-specific tabs.
-pub(crate) fn timeline_tab_bar(
-    id: Option<&str>,
-    badge_counts: Option<&str>,
-    history_back: bool,
-    tabs: Markup,
-) -> Markup {
+/// Render the contextual header; private pages use ordinary links only.
+pub(crate) fn timeline_tab_bar(history_back: bool, tabs: Markup) -> Markup {
     html! {
-        div id=[id] ."o-mainBarTimeline__tabs"
-            x-data=[badge_counts]
-            "@badges:updated.window"=[badge_counts.map(|_| "onUpdate($event.detail)")]
-        {
-            a ."o-mainBarTimeline__back"
-                href="/"
+        div ."o-mainBarTimeline__tabs" {
+            a ."o-mainBarTimeline__back" href="/"
                 onclick=[history_back.then_some("history.back(); return false;")]
-                aria-label="Back"
-                title="Back"
+                aria-label="Back" title="Back"
             {
                 span ."o-mainBarTimeline__tabIcon -back" aria-hidden="true" {}
             }
@@ -33,15 +23,45 @@ pub(crate) fn timeline_tab_bar(
     }
 }
 
+/// Keep the private workspace's static counts in its AJAX replacement target.
+pub(crate) fn browse_navbar(
+    active: &str,
+    counts: super::timeline::PendingCounts,
+    live: bool,
+    profile: Markup,
+    post_href: &str,
+) -> Markup {
+    let badges = live.then(|| format!(
+        "badgeCounts({{ followees: {}, network: {}, notifications: {}, shoutbox: {}, messages: {} }})",
+        counts.followees, counts.network, counts.notifications, counts.shoutbox, counts.messages
+    ));
+    crate::layout::render_app_navbar(
+        Some("Primary"),
+        html! {
+            div ."o-browse" {
+                div ."o-browse__heading" { "Browse" }
+                (profile)
+                div ."o-browse__links"
+                    id=[(active == "messages").then_some("direct-message-tabs")]
+                    x-data=[badges]
+                    "@badges:updated.window"=[live.then_some("onUpdate($event.detail)")]
+                {
+                    (timeline_tab_links(active, counts, live))
+                }
+            }
+            a id="post-trigger" ."o-browse__post u-button" href=(post_href) {
+                span ."o-browse__postIcon u-buttonIcon" aria-hidden="true" {}
+                "Post"
+            }
+        },
+    )
+}
+
 /// Render the shared timeline destinations with static or live unread badges.
 ///
 /// Live callers supply the surrounding `badgeCounts` Alpine component. Private
 /// pages can use ordinary server counts without opening an updates connection.
-pub(crate) fn timeline_tab_links(
-    active: &str,
-    counts: super::timeline::PendingCounts,
-    live: bool,
-) -> Markup {
+fn timeline_tab_links(active: &str, counts: super::timeline::PendingCounts, live: bool) -> Markup {
     html! {
         @for (key, path, label, count) in [
             ("followees", "/following", "Following", counts.followees),

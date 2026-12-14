@@ -79,11 +79,9 @@ welcome heading; they are not the application's default background.
 
 ## Composition and responsive behavior
 
-The normal workspace has a navigation/profile/composer column and a reading
-column. At 768px and above, the layout becomes a row: navigation is sticky at
-the top, between 280px and 440px wide, while the main column is capped at 50rem
-and constrained to leave room for navigation. Below that breakpoint, the normal
-layout stacks and the main column takes the available width.
+At 768px and above, the standard workspace puts navigation in a sticky side
+column beside a reading column capped at 50rem. Below 768px, navigation sits
+in compact horizontal rows above the reading surface.
 
 The timeline is one bordered reading surface with lightly separated entries,
 not a grid of detached cards. Spacing mixes `rem`, `em`, `pt`, and responsive
@@ -91,11 +89,12 @@ not a grid of detached cards. Spacing mixes `rem`, `em`, `pt`, and responsive
 components rather than inventing a new scale or opportunistically normalizing
 unrelated styles.
 
-The top of the reading surface uses a shared tab strip with a back affordance,
-destination icons, active state, and unread counts. These are navigation links,
-not a client-only tab widget. Profile pages add the viewed person's display
-name as the current profile tab. Narrow navigation can visually hide labels
-while retaining their accessible text.
+Browse uses ordinary links with icons, active states, and unread counts.
+In narrow layouts, navigation can hide visible labels while keeping the text
+accessible. The Post button opens the new post editor at the top of the
+timeline. The reading surface keeps a contextual header with a back link.
+On profile pages, the header shows the person's name and Atom feed, with the
+profile summary below.
 
 Private messages reuse the same palette and controls but have a conversation
 list and thread workspace. At mobile widths, an open thread hides the

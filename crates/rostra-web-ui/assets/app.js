@@ -710,7 +710,7 @@ document.addEventListener(
     ["r", "Reply to post"],
     ["h / \u2190", "Go back"],
     ["n", "New post"],
-    ["1-5", "Switch tab"],
+    ["1-6", "Switch timeline"],
     ["q", "Home"],
     ["Ctrl+Enter", "Preview / submit"],
     ["Ctrl+Shift+Enter", "Publish from preview"],
@@ -923,9 +923,7 @@ document.addEventListener("keydown", (e) => {
 
     // Page-global shortcuts (work on any page)
     if (e.key >= "1" && e.key <= "9") {
-      const tabs = document.querySelector(".o-mainBarTimeline__tabs");
-      if (!tabs) return;
-      const links = [...tabs.querySelectorAll("a[href]:not(.o-mainBarTimeline__back)")];
+      const links = document.querySelectorAll(".o-browse__links a[href]");
       const tabIdx = parseInt(e.key, 10) - 1;
       if (tabIdx < links.length) {
         e.preventDefault();
@@ -941,10 +939,11 @@ document.addEventListener("keydown", (e) => {
       history.back();
       return;
     } else if (e.key === "n") {
-      const textarea = document.getElementById("new-post-content");
-      if (textarea) {
+      const post = document.querySelector(".o-browse__post");
+      if (post) {
         e.preventDefault();
-        textarea.focus();
+        if (document.querySelector("#compose:target")) focusComposer();
+        else post.click();
       }
       return;
     }
@@ -1038,14 +1037,14 @@ document.addEventListener("keydown", (e) => {
 function applyAriaKeyShortcuts() {
   const mappings = [
     ["#timeline-posts", "j k ArrowDown ArrowUp"],
-    ["#new-post-content", "n"],
+    [".o-browse__post", "n"],
     [".m-newPostForm__content", "Escape Control+Enter"],
     [".m-inlineReply__content", "Control+Enter"],
     [".m-postView__repliesButton", "l ArrowRight"],
     [".m-postView__replyToButton", "r"],
     [".o-previewDialog__submitButton", "Control+Shift+Enter"],
     [".m-personaTagSelect", "j k ArrowDown ArrowUp"],
-    [".o-mainBarTimeline__tabs", "1 2 3 4 5"],
+    [".o-browse__links", "1 2 3 4 5 6"],
   ];
   for (const [sel, key] of mappings) {
     document.querySelectorAll(sel).forEach((el) => {
@@ -1059,7 +1058,13 @@ function applyAriaKeyShortcuts() {
 // DOMContentLoaded handlers
 // =============================================================================
 
+function focusComposer() {
+  document.querySelector("#compose:target :is(#news-post-title, #new-post-content):enabled")?.focus();
+}
+
+window.addEventListener("hashchange", focusComposer);
 document.addEventListener("DOMContentLoaded", () => {
+  focusComposer();
   // Initialize persona tag select widgets
   initPersonaTagSelects();
 

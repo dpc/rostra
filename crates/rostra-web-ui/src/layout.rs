@@ -174,11 +174,7 @@ impl UiState {
         title: &str,
         body: Markup,
     ) -> RequestResult<Markup> {
-        let navbar = self
-            .timeline_common_navbar()
-            .session(session)
-            .call()
-            .await?;
+        let navbar = self.static_navbar(session).await?;
 
         let main_content = html! {
             div ."o-mainBarTimeline" {
@@ -194,19 +190,7 @@ impl UiState {
 
     /// Renders a tab bar with a back button and a title tab.
     pub fn render_page_tab_bar(title: &str) -> Markup {
-        html! {
-            div ."o-mainBarTimeline__tabs" {
-                a ."o-mainBarTimeline__back"
-                    href="/"
-                    onclick="history.back(); return false;"
-                    aria-label="Back"
-                    title="Back"
-                {
-                    span ."o-mainBarTimeline__tabIcon -back" aria-hidden="true" {}
-                }
-                span ."-active" { (title) }
-            }
-        }
+        crate::routes::fragment::timeline_tab_bar(true, html! { span ."-active" { (title) } })
     }
 }
 

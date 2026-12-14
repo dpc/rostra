@@ -20,7 +20,7 @@ use self::session::MessageSession;
 pub(super) use self::settings::{get_retirement, get_settings, post_settings};
 use super::url::{RostraPathId, profile_url, redirect_to_canonical};
 use super::{Maud, fragment, recovery, search};
-use crate::layout::{PageResources, render_app_navbar, render_html_body};
+use crate::layout::{PageResources, render_html_body};
 use crate::util::extractors::AjaxRequest;
 use crate::{SharedState, UiState};
 
@@ -118,7 +118,13 @@ fn page(conversation_panel: Markup, content: Markup, thread_open: bool, unread: 
         PageResources::PrivateRich,
         html! {
             div ."m-directMessages__sidebar" ."-threadOpen"[thread_open] {
-                (render_app_navbar(Some("Primary"), html! {}))
+                (fragment::browse_navbar(
+                    "messages",
+                    super::timeline::PendingCounts { messages: unread, ..Default::default() },
+                    false,
+                    html! {},
+                    "/following#compose",
+                ))
                 nav id="direct-message-conversations"
                     ."m-directMessages__conversationPanel"
                     aria-label="Conversations"
@@ -130,16 +136,7 @@ fn page(conversation_panel: Markup, content: Markup, thread_open: bool, unread: 
               div ."o-mainBarTimeline m-directMessages"
                   x-data=[thread_open.then_some("websocket('/updates')")]
               {
-                    (fragment::timeline_tab_bar(
-                        Some("direct-message-tabs"),
-                        None,
-                        false,
-                        fragment::timeline_tab_links(
-                          "messages",
-                          super::timeline::PendingCounts { messages: unread, ..Default::default() },
-                          false,
-                        ),
-                    ))
+                    (fragment::timeline_tab_bar(false, html! { span ."-active" { "Messages" } }))
                     div id="direct-message-thread"
                         ."m-directMessages__thread" ."-open"[thread_open] { (content) }
                 }

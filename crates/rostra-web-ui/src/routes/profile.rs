@@ -79,7 +79,6 @@ pub async fn get_profile(
     Ok(Maud(
         state
             .render_timeline_page(
-                state.render_navbar(profile_id, &session, true).await?,
                 pagination,
                 &session,
                 &mut cookies,
@@ -371,24 +370,6 @@ fn follow_form_selector(follow_type: &str, personas: &[String]) -> PersonasTagsS
 }
 
 impl UiState {
-    /// Render the viewed user's navbar, with actions only on profile pages.
-    pub async fn render_navbar(
-        &self,
-        profile_id: RostraId,
-        session: &UserSession,
-        show_profile_actions: bool,
-    ) -> RequestResult<Markup> {
-        let ro_mode = self.ro_mode(session);
-        Ok(crate::layout::render_app_navbar(
-            None,
-            html! {
-                div ."o-navBar__userAccount" {
-                    (self.render_profile_summary(profile_id, session, ro_mode, show_profile_actions).await?)
-                }
-            },
-        ))
-    }
-
     /// Render profile content and optionally its profile-page actions.
     pub async fn render_profile_summary(
         &self,

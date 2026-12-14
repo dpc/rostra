@@ -71,15 +71,9 @@ pub async fn get_followees(
         form.event_id
             .map(|event_id| TimelineCursor::EventTime(EventPaginationCursor { ts, event_id }))
     });
-    let navbar = state
-        .timeline_common_navbar()
-        .session(&session)
-        .call()
-        .await?;
     Ok(Maud(
         state
             .render_timeline_page(
-                navbar,
                 pagination,
                 &session,
                 &mut cookies,
@@ -103,15 +97,9 @@ pub async fn get_network(
         form.event_id
             .map(|event_id| TimelineCursor::EventTime(EventPaginationCursor { ts, event_id }))
     });
-    let navbar = state
-        .timeline_common_navbar()
-        .session(&session)
-        .call()
-        .await?;
     Ok(Maud(
         state
             .render_timeline_page(
-                navbar,
                 pagination,
                 &session,
                 &mut cookies,
@@ -135,17 +123,9 @@ pub async fn get_news(
         form.post_id
             .map(|post_id| TimelineCursor::NewsRank(NewsRankPaginationCursor { score, post_id }))
     });
-    let navbar = state
-        .timeline_common_navbar()
-        .session(&session)
-        .hide_new_post_form(true)
-        .show_news_post_form(true)
-        .call()
-        .await?;
     Ok(Maud(
         state
             .render_timeline_page(
-                navbar,
                 pagination,
                 &session,
                 &mut cookies,
@@ -215,15 +195,9 @@ pub async fn get_notifications(
         form.seq
             .map(|seq| TimelineCursor::ReceivedTime(ReceivedAtPaginationCursor { ts, seq }))
     });
-    let navbar = state
-        .timeline_common_navbar()
-        .session(&session)
-        .call()
-        .await?;
     Ok(Maud(
         state
             .render_timeline_page(
-                navbar,
                 pagination,
                 &session,
                 &mut cookies,
@@ -365,36 +339,17 @@ pub async fn get_post_replies(
 
 #[bon::bon]
 impl UiState {
-    #[builder]
-    pub(crate) async fn timeline_common_navbar(
-        &self,
-        session: &UserSession,
-        /// If true, the new post form is hidden (e.g., on shoutbox page which
-        /// has its own input)
-        #[builder(default)]
-        hide_new_post_form: bool,
-        /// If true, show the news post form in place of the regular post form.
-        #[builder(default)]
-        show_news_post_form: bool,
-    ) -> RequestResult<Markup> {
-        let client = self.client(session.id()).await?;
-        let client_ref = client.client_ref()?;
-        let user_id = client_ref.rostra_id();
-
-        let ro_mode = self.ro_mode(session);
-        Ok(crate::layout::render_app_navbar(
-            None,
-            html! {
-                div ."o-navBar__profileSummary" {
-                    (self.render_self_profile_summary(session).await?)
-                }
-
-                @if show_news_post_form {
-                    (self.news_post_form(ro_mode, Some(user_id)))
-                } @else if !hide_new_post_form {
-                    (self.new_post_form(None, ro_mode, Some(user_id)))
-                }
+    /// Navigation for standalone pages without a timeline or live badges.
+    pub(crate) async fn static_navbar(&self, session: &UserSession) -> RequestResult<Markup> {
+        Ok(fragment::browse_navbar(
+            "",
+            PendingCounts {
+                messages: super::messages::unread_count(self, session).await,
+                ..Default::default()
             },
+            false,
+            self.render_self_profile_summary(session).await?,
+            "/following#compose",
         ))
     }
 
@@ -620,7 +575,6 @@ impl UiState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn render_timeline_page(
         &self,
-        navbar: Markup,
         pagination: Option<TimelineCursor>,
         session: &UserSession,
         cookies: &mut Cookies,
@@ -650,7 +604,13 @@ impl UiState {
         if is_ajax_request {
             return Ok(timeline);
         }
-        // Otherwise return the full page
+        let navbar = fragment::browse_navbar(
+            mode.destination().0,
+            pending_counts,
+            true,
+            self.render_self_profile_summary(session).await?,
+            "#compose",
+        );
         let page_layout = self.render_page_layout(navbar, timeline);
 
         let content = html! {
@@ -902,52 +862,42 @@ impl UiState {
             s = pending_counts.shoutbox,
             m = pending_counts.messages
         );
-        let badge_counts = format!(
-            "badgeCounts({{ followees: {}, network: {}, notifications: {}, shoutbox: {}, messages: {} }})",
-            pending_counts.followees,
-            pending_counts.network,
-            pending_counts.notifications,
-            pending_counts.shoutbox,
-            pending_counts.messages
-        );
-
         Ok(html! {
             div ."o-mainBarTimeline"
                 x-data=(ws_url)
             {
-                (super::fragment::timeline_tab_bar(
-                    None,
-                    Some(&badge_counts),
-                    true,
-                    html! {
-                        @if let TimelineMode::Profile(profile_id) = mode {
-                            @let profile = self.get_social_profile(profile_id, &client_ref).await;
-                            a ."o-mainBarTimeline__profile"
-                                ."-active"[mode.is_profile()]
-                                href=(mode.to_path())
-                                aria-current=[mode.is_profile().then_some("page")]
-                            {
-                                span ."o-mainBarTimeline__tabIcon -profile" aria-hidden="true" {}
-                                span ."o-mainBarTimeline__tabLabel" { (profile.display_name) }
-                            }
-                            a ."o-mainBarTimeline__feedLink"
-                                href=(profile_feed_url(profile_id))
-                                title="Atom feed"
-                                aria-label="Atom feed"
-                            {
-                                span ."o-mainBarTimeline__feedLinkIcon" {}
-                            }
-                        } @else {
-                            (super::fragment::timeline_tab_links(
-                                if mode.is_followees() { "followees" }
-                                else if mode.is_network() { "network" }
-                                else if mode.is_news() { "news" }
-                                else if mode.is_notifications() { "notifications" }
-                                else { "" }, pending_counts, true,
-                            ))
+                @if let TimelineMode::Profile(profile_id) = mode {
+                    @let profile = self.get_social_profile(profile_id, &client_ref).await;
+                    (fragment::timeline_tab_bar(true, html! {
+                        a ."o-mainBarTimeline__profile -active" href=(mode.to_path()) aria-current="page" {
+                            span ."o-mainBarTimeline__tabIcon -profile" aria-hidden="true" {}
+                            span ."o-mainBarTimeline__tabLabel" { (profile.display_name) }
                         }
-                    },
-                ))
+                        a ."o-mainBarTimeline__feedLink" href=(profile_feed_url(profile_id))
+                            title="Atom feed" aria-label="Atom feed"
+                        {
+                            span ."o-mainBarTimeline__feedLinkIcon" {}
+                        }
+                    }))
+                } @else {
+                    (Self::render_page_tab_bar(mode.destination().1))
+                }
+                section id="compose" ."o-compose" tabindex="-1" {
+                    header {
+                        strong { @if mode == TimelineMode::News { "Submit news" } @else { "New post" } }
+                        a href="#post-trigger" { "Close" }
+                    }
+                    @let user_id = Some(client_ref.rostra_id());
+                    @if mode == TimelineMode::News {
+                        (self.news_post_form(self.ro_mode(session), user_id))
+                    } @else {
+                        (self.new_post_form(None, self.ro_mode(session), user_id))
+                    }
+                    div id="new-post-preview" ."o-mainBarTimeline__item -preview -empty" x-sync { }
+                }
+                @if let TimelineMode::Profile(profile_id) = mode {
+                    (self.render_profile_summary(profile_id, session, self.ro_mode(session), true).await?)
+                }
                 // DEBUG: notification counting info (enable with ROSTRA_DEBUG_NOTIFICATIONS=1)
                 (debug_info.render())
                 div ."o-mainBarTimeline__switches" {
@@ -962,7 +912,6 @@ impl UiState {
                         span class="slider round" { }
                     }
                 }
-                div id="new-post-preview" ."o-mainBarTimeline__item -preview -empty" x-sync { }
                 div id="new-post-added" x-merge="after" {}
                 div id="timeline-posts" x-merge="append" {
                     @for post in &filtered_posts {
@@ -1160,22 +1109,16 @@ impl TimelineMode {
         }
     }
 
-    fn is_followees(&self) -> bool {
-        *self == TimelineMode::Followees
-    }
-    fn is_network(&self) -> bool {
-        *self == TimelineMode::Network
-    }
-    fn is_notifications(&self) -> bool {
-        *self == TimelineMode::Notifications
-    }
-    fn is_news(&self) -> bool {
-        *self == TimelineMode::News
+    fn destination(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Followees => ("followees", "Following"),
+            Self::Network => ("network", "Network"),
+            Self::Notifications => ("notifications", "Notifications"),
+            Self::News => ("news", "News"),
+            Self::Profile(_) => ("profile", "Profile"),
+        }
     }
 
-    fn is_profile(&self) -> bool {
-        matches!(self, TimelineMode::Profile(_))
-    }
     async fn get_posts(
         self,
         client: &ClientRef<'_>,

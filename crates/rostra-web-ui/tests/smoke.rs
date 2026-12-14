@@ -65,7 +65,9 @@ async fn profile_tab_uses_viewed_profile_summary_name_and_fallback() {
             .next()
             .unwrap();
         let summary = document
-            .select(&Selector::parse("#profile-summary .m-profileSummary__displayName").unwrap())
+            .select(
+                &Selector::parse("main #profile-summary .m-profileSummary__displayName").unwrap(),
+            )
             .next()
             .unwrap();
         assert_eq!(tab.text().collect::<String>(), expected);
@@ -190,6 +192,43 @@ async fn profile_summary_actions_are_only_rendered_on_profile_pages() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn sidebar_post_opens_the_timeline_editor_without_javascript() {
+    let server = TestServer::start().await;
+    let driver = server.driver();
+    let (id, _) = driver.login_new_identity().await;
+    for path in [
+        "/following",
+        "/network",
+        "/news",
+        "/notifications",
+        &format!("/profile/{}", id.to_short()),
+    ] {
+        let document = Html::parse_document(&driver.get(path).await.text().await.unwrap());
+        let editor = if path == "/news" {
+            "news-post-form"
+        } else {
+            "new-post-form"
+        };
+        for selector in [
+            "nav a#post-trigger[href='#compose']",
+            "main #compose header a[href='#post-trigger']",
+            &format!("main #compose form#{editor}[method=post][action='/post/preview_dialog']"),
+            "main #compose #new-post-preview",
+            "main #compose ~ #new-post-added",
+            "main #compose ~ #timeline-posts",
+            "nav [x-data^='badgeCounts'] a[href='/messages']",
+        ] {
+            assert_eq!(
+                document.select(&Selector::parse(selector).unwrap()).count(),
+                1,
+                "{path} {selector}"
+            );
+        }
+    }
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn navigation_tabs_have_icons_and_accessible_labels_without_javascript() {
     let server = TestServer::start().await;
     let driver = server.driver();
@@ -310,8 +349,7 @@ async fn navigation_tabs_have_icons_and_accessible_labels_without_javascript() {
         ("/shoutbox", "Shoutbox"),
         ("/messages", "Messages"),
     ] {
-        let selector =
-            Selector::parse(&format!(".o-mainBarTimeline__tabs a[href='{href}']")).unwrap();
+        let selector = Selector::parse(&format!("nav a[href='{href}']")).unwrap();
         let item = document
             .select(&selector)
             .next()
