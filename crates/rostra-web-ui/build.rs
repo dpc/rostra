@@ -29,6 +29,16 @@ fn main() {
     }
 
     copy_files(&PathBuf::from("assets"), &assets_out_dir);
+    for (file, version_env) in [
+        ("style.css", "ROSTRA_STYLE_ASSET_VERSION"),
+        ("nojs.css", "ROSTRA_NOJS_ASSET_VERSION"),
+    ] {
+        let mut version = std::collections::hash_map::DefaultHasher::new();
+        std::fs::read(assets_out_dir.join(file))
+            .expect("Read packaged stylesheet")
+            .hash(&mut version);
+        println!("cargo:rustc-env={version_env}={:016x}", version.finish());
+    }
     println!("cargo:rerun-if-env-changed=ROSTRA_BROWSER_IDENTITY_WASM");
     if let Some(wasm) = env::var_os("ROSTRA_BROWSER_IDENTITY_WASM") {
         println!("cargo:rerun-if-changed={}", Path::new(&wasm).display());

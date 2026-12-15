@@ -8,6 +8,7 @@ use super::Maud;
 use super::unlock::session::OptionalUserSession;
 use crate::SharedState;
 use crate::error::RequestResult;
+use crate::layout::STYLE_URL;
 
 /// Landing page at "/".
 /// - Authenticated users: redirect to /following
@@ -45,7 +46,7 @@ fn render_welcome_page(has_default_profile: bool) -> Markup {
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";
                 title { "Rostra - P2P Social Network" }
-                link rel="stylesheet" href="/assets/style.css";
+                link rel="stylesheet" href=(STYLE_URL);
             }
             body {
                 div ."o-welcomePage" {

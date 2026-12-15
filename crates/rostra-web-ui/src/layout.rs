@@ -9,6 +9,10 @@ use crate::routes::unlock::session::UserSession;
 #[cfg(test)]
 mod tests;
 
+pub(crate) const STYLE_URL: &str =
+    concat!("/assets/style.css?v=", env!("ROSTRA_STYLE_ASSET_VERSION"));
+const NOJS_STYLE_URL: &str = concat!("/assets/nojs.css?v=", env!("ROSTRA_NOJS_ASSET_VERSION"));
+
 /// Resource sets control rich-content assets and the public-page footer
 /// independently.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -56,7 +60,7 @@ impl UiState {
                 @if noindex {
                     meta name="robots" content="noindex";
                 }
-                link rel="stylesheet" type="text/css" href="/assets/style.css";
+                link rel="stylesheet" type="text/css" href=(STYLE_URL);
                 @if resources.includes_rich_content() {
                 // Prism.js themes - conditionally loaded based on color scheme
                 link rel="stylesheet" type="text/css" href="/assets/libs/prismjs/prism.min.css" media="(prefers-color-scheme: light)";
@@ -101,7 +105,7 @@ impl UiState {
                         (maud::PreEscaped(json_ld.replace('<', "\\u003c")))
                     }
                 }
-                noscript { link rel="stylesheet" href="/assets/nojs.css"; }
+                noscript { link rel="stylesheet" href=(NOJS_STYLE_URL); }
                 // Load Alpine.js right away so it's immediately available, use defer to make it
                 // non-blocking. ALL plugins must load BEFORE Alpine core.
                 script defer src="/assets/libs/alpinejs-persist@3.14.3.js" {}

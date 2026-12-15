@@ -9,8 +9,10 @@ use std::sync::{Arc, LazyLock};
 use std::task::{Context, Poll};
 
 use axum::body::Body;
-use axum::http::header::{ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_TYPE};
-use axum::http::{HeaderMap, HeaderValue, Request, Response, StatusCode};
+use axum::http::header::{
+    ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_TYPE, ETAG, IF_NONE_MATCH, VARY,
+};
+use axum::http::{HeaderMap, HeaderValue, Method, Request, Response, StatusCode};
 use axum::response::IntoResponse;
 use bytes::Bytes;
 use futures::future::BoxFuture;
@@ -293,10 +295,19 @@ impl StaticAssetService {
             HeaderValue::from_static(asset.content_type().unwrap_or("application/octet-stream")),
         );
 
-        // Handle ETag and conditional request
-        let etag = asset.etag.clone();
-        if let Some(response) = crate::handle_etag(req_headers, &etag, &mut resp_headers) {
-            return response;
+        // Even assets we don't precompress can be encoded by outer middleware.
+        resp_headers.insert(VARY, HeaderValue::from_static("accept-encoding"));
+
+        // A weak validator identifies the source bytes across content
+        // encodings.
+        let etag = asset.etag.as_bytes();
+        resp_headers.insert(
+            ETAG,
+            HeaderValue::from_str(&format!("W/{}", *asset.etag)).expect("valid asset ETag"),
+        );
+        if matches!(*req.method(), Method::GET | Method::HEAD) && if_none_matches(req_headers, etag)
+        {
+            return (StatusCode::NOT_MODIFIED, resp_headers).into_response();
         }
 
         let accepts_brotli = req_headers
@@ -322,6 +333,27 @@ impl StaticAssetService {
     }
 }
 
+/// Compare a static asset's opaque tag against the weak validators in a
+/// request.
+fn if_none_matches(headers: &HeaderMap, etag: &[u8]) -> bool {
+    headers.get_all(IF_NONE_MATCH).iter().any(|value| {
+        let value = value.as_bytes().trim_ascii();
+        if value == b"*" {
+            return true;
+        }
+        let mut quoted = false;
+        value
+            .split(|&byte| {
+                if byte == b'"' {
+                    quoted = !quoted;
+                }
+                byte == b',' && !quoted
+            })
+            .map(<[u8]>::trim_ascii)
+            .any(|candidate| candidate.strip_prefix(b"W/").unwrap_or(candidate) == etag)
+    })
+}
+
 impl<B> Service<Request<B>> for StaticAssetService
 where
     B: Send + 'static,
@@ -339,13 +371,8 @@ where
         req: Request<B>,
     ) -> BoxFuture<'static, Result<Response<Body>, std::convert::Infallible>> {
         let service = self.clone();
-        let uri = req.uri().clone();
+        let req = req.map(|_| Body::empty());
 
-        Box::pin(async move {
-            // Convert to a Request<Body> by extracting just the URI
-            let new_req = Request::builder().uri(uri).body(Body::empty()).unwrap();
-
-            Ok(service.handle_request(new_req))
-        })
+        Box::pin(async move { Ok(service.handle_request(req)) })
     }
 }
