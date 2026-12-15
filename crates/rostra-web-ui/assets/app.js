@@ -1191,8 +1191,8 @@ document.addEventListener("alpine:init", () => {
 
       if (this.scrolled) {
         event.preventDefault();
-        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        document.body.scrollTo({ top: 0, behavior: reduceMotion ? "instant" : "smooth" });
+        document.body.scrollTo({ top: 0, behavior: "instant" });
+        this.scrolled = document.body.scrollTop > 0;
       } else if (historyBack) {
         event.preventDefault();
         history.back();
