@@ -116,7 +116,7 @@ test("copy link writes the absolute post URL and reports the clipboard result", 
   }
 });
 
-test("timeline Enter leaves the focused post menu action available for native activation", () => {
+test("timeline Enter leaves focused controls available for native activation", () => {
   const href = "/post/author/event";
   const classList = { add() {}, remove() {}, contains: () => false };
   const post = {
@@ -137,11 +137,11 @@ test("timeline Enter leaves the focused post menu action available for native ac
   const window = { location: "/following", addEventListener() {} };
   vm.runInNewContext(source, { document, history, window });
 
-  const pressEnter = inMenu => {
+  const pressEnter = target => {
     const event = {
       key: "Enter",
       target: {
-        closest: selector => inMenu && selector === ".m-postView__actionMenu",
+        closest: selector => selector.split(",").some(part => part.trim() === target),
         matches: () => false,
       },
       defaultPrevented: false,
@@ -150,8 +150,10 @@ test("timeline Enter leaves the focused post menu action available for native ac
     for (const listener of keydowns) listener(event);
     return event.defaultPrevented;
   };
-  assert.equal(pressEnter(true), false);
-  assert.equal(window.location, "/following");
-  assert.equal(pressEnter(false), true);
+  for (const target of ["button", ".m-postView__actionMenu", ".o-mainBarTimeline__back"]) {
+    assert.equal(pressEnter(target), false);
+    assert.equal(window.location, "/following");
+  }
+  assert.equal(pressEnter("body"), true);
   assert.equal(window.location, href);
 });

@@ -105,7 +105,8 @@ function harness({ phrase, id, moduleFails = false, storageFails = false, restor
   let destination;
   const field = { value: phrase, removeAttribute() { delete this.name; } };
   const trust = { checked: false, addEventListener() {} };
-  let status = restore ? null : { textContent: "" };
+  const formStatus = { textContent: "" };
+  let notice;
   const listeners = {};
   const timers = new Map();
   const sockets = [];
@@ -122,19 +123,19 @@ function harness({ phrase, id, moduleFails = false, storageFails = false, restor
     addEventListener(name, callback) { if (name === "submit") submit = callback; },
   };
   const document = {
-    body: { prepend(node) { status = node; } },
+    body: { prepend(node) { notice = node; } },
     querySelector: (selector) => selector === ".o-unlockScreen__form" && !restore ? form :
       selector === "[data-browser-recovery]" ? recovery : null,
     querySelectorAll: () => [],
-    getElementById: () => status,
+    getElementById: () => restore ? null : formStatus,
     addEventListener(name, callback) { listeners[name] = callback; },
-    createElement(tag) {
-      if (tag === "p") return {
-        setAttribute() {},
-        appendChild(node) { this.button = node; },
-        remove() { status = null; },
+    createElement() {
+      return {
+        textContent: "",
+        setAttribute(name, value) { this[name] = value; },
+        append(text, button) { this.text = text; this.button = button; },
+        addEventListener(name, callback) { this[name] = callback; },
       };
-      return { addEventListener(name, callback) { this[name] = callback; } };
     },
   };
   const generation = "ab".repeat(32);
@@ -172,7 +173,12 @@ function harness({ phrase, id, moduleFails = false, storageFails = false, restor
     fetch, clearTimeout(id) { timers.delete(id); },
     setTimeout(callback) { const id = Symbol(); timers.set(id, callback); return id; }, console,
   });
-  return { requests, values, field, get status() { return status; }, connection, sockets, timers, listeners, recovery,
+  return { requests, values, field, connection, sockets, timers, listeners, recovery,
+    get status() {
+      if (!restore) return formStatus;
+      return notice?.text.textContent ? notice.text : null;
+    },
+    get retryButton() { return notice && !notice.button.hidden ? notice.button : null; },
     destination: () => destination,
     retry() { const [id, callback] = timers.entries().next().value; timers.delete(id); callback(); },
     submit: () => submit({ preventDefault() {}, stopImmediatePropagation() {} }) };
@@ -308,13 +314,44 @@ test("transient session and module failures retry without reload or losing ciphe
   }
 });
 
+test("a sustained disconnect offers a manual retry while automatic reconnect is pending", async () => {
+  let offline = false;
+  const ui = harness({ ...await wrappedFixture(), intercept: (path) => {
+    if (offline && path === "/identity/session") throw new TypeError("NetworkError when attempting to fetch resource");
+  } });
+  const socket = await ui.connection;
+  socket.onmessage({ data: '{"ready":true,"version":1}' });
+  offline = true;
+  socket.onclose({ code: 1006 });
+  ui.retry();
+  await settle();
+  assert.equal(ui.status, null);
+  ui.retry();
+  await settle();
+  assert.match(ui.status.textContent, /reconnecting/i);
+  assert.doesNotMatch(ui.status.textContent, /NetworkError/);
+  assert.equal(ui.retryButton.textContent, "Retry");
+  assert.equal(ui.timers.size, 1);
+
+  offline = false;
+  ui.retryButton.click();
+  await settle();
+  assert.equal(ui.timers.size, 0);
+  assert.equal(ui.sockets.length, 2);
+  assert.ok(ui.status, "the notice remains until signing is ready");
+  ui.sockets[1].onmessage({ data: '{"ready":true,"version":1}' });
+  assert.equal(ui.status, null);
+  assert.equal(ui.retryButton, null);
+  assert.equal(ui.values.size, 1);
+});
+
 test("capacity does not reconnect until explicit retry, and BFCache reloads cookie state", async () => {
   const ui = harness(await wrappedFixture());
   const socket = await ui.connection;
   socket.onclose({ code: 4008 });
   assert.equal(ui.timers.size, 0);
   assert.match(ui.status.textContent, /Other tabs/);
-  ui.status.button.click();
+  ui.retryButton.click();
   await settle();
   assert.equal(ui.sockets.length, 2);
   ui.listeners.pagehide();
@@ -385,7 +422,7 @@ test("missing, invalid and incompatible modules provide terminal diagnostics and
     assert.match(ui.status.textContent, /missing|invalid|version mismatch/);
     assert.equal(ui.values.size, 1);
     broken = false;
-    ui.status.button.click();
+    ui.retryButton.click();
     const socket = await ui.connection;
     socket.onmessage({ data: '{"ready":true,"version":1}' });
     assert.equal(ui.status, null);

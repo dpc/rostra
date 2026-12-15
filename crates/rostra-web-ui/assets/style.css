@@ -2937,6 +2937,55 @@ input:checked+.slider:before {
   opacity: 0.9;
 }
 
+.m-signingNotice {
+  position: fixed;
+  inset-block-end: max(0.75rem, env(safe-area-inset-bottom));
+  inset-inline-end: 0.75rem;
+  z-index: 140;
+  max-inline-size: min(26rem, calc(100% - 1.5rem));
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.m-signingNotice:has(.m-signingNotice__message:not(:empty)) {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-timeline-item-border);
+  border-inline-start: 3px solid var(--color-link);
+  border-radius: var(--border-radius-std);
+  background: var(--color-timeline-bg);
+  box-shadow: 0 2px 8px var(--shadow-color-strong);
+}
+
+/* Leave room to scroll the last controls above the reconnect notice. */
+body:has(.m-signingNotice__message:not(:empty)):not(:has(.o-shoutbox__form))::after {
+  content: "";
+  display: block;
+  block-size: calc(var(--signing-notice-height, 10rem) + max(0.75rem, env(safe-area-inset-bottom)) + 0.75rem);
+}
+
+.m-signingNotice__message {
+  overflow-wrap: anywhere;
+}
+
+.m-signingNotice__retry {
+  flex: none;
+  min-block-size: 2rem;
+  padding-inline: 0.75rem;
+  font-weight: 600;
+}
+
+.m-signingNotice__retry:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 2px;
+}
+
+body:has(.o-shoutbox__form) .m-signingNotice {
+  inset-block-end: min(8rem, 35dvh);
+}
+
 /* Settings Page */
 .o-settingsNav {
   display: flex;

@@ -18,24 +18,39 @@
   let failures = 0;
   const protocol = 1;
   const assetVersion = new URL(document.currentScript?.src || location.href).searchParams.get("v") || "dev";
+  let connectionNotice;
 
   function status(message, canRetry = false) {
-    let node = document.getElementById("identity-status");
-    if (!node) {
-      node = document.createElement("p");
-      node.id = "identity-status";
-      node.setAttribute("role", "status");
-      node.setAttribute("aria-live", "polite");
-      document.body.prepend(node);
+    if (connectionNotice) {
+      const { text, button } = connectionNotice;
+      if (text.textContent !== message) text.textContent = message;
+      button.hidden = !canRetry;
+    } else {
+      document.getElementById("identity-status").textContent = message;
     }
-    node.textContent = message;
-    if (canRetry) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = "Retry signing connection";
-      button.addEventListener("click", () => { failures = 0; restore(); });
-      node.appendChild(button);
+  }
+
+  function createConnectionNotice() {
+    const notice = document.createElement("div");
+    notice.className = "m-signingNotice";
+    const text = document.createElement("span");
+    text.className = "m-signingNotice__message";
+    text.setAttribute("role", "status");
+    const button = document.createElement("button");
+    button.className = "m-signingNotice__retry";
+    button.type = "button";
+    button.textContent = "Retry";
+    button.setAttribute("aria-label", "Retry signing connection");
+    button.hidden = true;
+    button.addEventListener("click", () => { failures = 0; restore(); });
+    notice.append(text, button);
+    document.body.prepend(notice);
+    if (typeof ResizeObserver === "function") {
+      new ResizeObserver(() => {
+        document.body.style.setProperty("--signing-notice-height", `${notice.offsetHeight}px`);
+      }).observe(notice, { box: "border-box" });
     }
+    return { text, button };
   }
 
   function terminal(message) {
@@ -183,7 +198,7 @@
           if (ready) throw new Error("Repeated signing handshake.");
           ready = true;
           failures = 0;
-          document.getElementById("identity-status")?.remove();
+          status("");
           recovery();
           return;
         }
@@ -214,13 +229,13 @@
       } else if (event.code === 4009) {
         status("Browser signing protocol changed. Reload this page.");
       } else {
-        schedule("Browser signing disconnected.");
+        schedule();
       }
     };
   }
 
-  function schedule(message) {
-    if (failures >= 2) status(`${message} Retrying automatically…`, true);
+  function schedule() {
+    if (failures >= 2) status("Signing is offline. Reconnecting…", true);
     const delay = Math.min(30000, 1500 * 2 ** Math.min(failures++, 5));
     retry = setTimeout(restore, delay + Math.random() * delay / 4);
   }
@@ -254,7 +269,7 @@
       if (error.expired && typeof expectedGeneration === "string") forget(expectedGeneration);
       if (error.terminal || error.expired || readingStorage || validating) {
         status(`${error.message} Import your recovery phrase to sign in again. No identity secret has been sent to the server.`, true);
-      } else schedule(error.message);
+      } else schedule();
     }
   }
 
@@ -327,6 +342,7 @@
       } finally { loggingIn = false; }
     }, true);
   } else {
+    connectionNotice = createConnectionNotice();
     restore();
   }
 

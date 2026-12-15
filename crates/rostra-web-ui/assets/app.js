@@ -980,7 +980,7 @@ document.addEventListener("keydown", (e) => {
     } else if (e.key === "Enter") {
       if (
         !selectedEl ||
-        e.target.closest(".m-postView__actionMenu, .o-mainBarTimeline__back")
+        e.target.closest("button, .m-postView__actionMenu, .o-mainBarTimeline__back")
       ) return;
       const main = selectedEl.querySelector(".m-postView__main[data-href]");
       if (main) {
