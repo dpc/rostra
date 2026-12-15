@@ -8,7 +8,8 @@ use std::collections::BTreeSet;
 use maud::{Markup, html};
 use rostra_core::event::PersonaTag;
 
-/// Render the contextual header; private pages use ordinary links only.
+/// Render the contextual header; private pages use a home link instead of
+/// browser history.
 pub(crate) fn timeline_tab_bar(history_back: bool, tabs: Markup) -> Markup {
     html! {
         div ."o-mainBarTimeline__tabs" {
@@ -22,8 +23,14 @@ pub(crate) fn timeline_tab_bar(history_back: bool, tabs: Markup) -> Markup {
 pub(crate) fn timeline_back_link(history_back: bool) -> Markup {
     html! {
         a ."o-mainBarTimeline__back" href="/"
-            onclick=[history_back.then_some("history.back(); return false;")]
             aria-label="Back" title="Back"
+            x-data=(if history_back { "timelineBack(true)" } else { "timelineBack(false)" })
+            "@scroll.document.capture.passive"="onPageScroll($event)"
+            "@click"="activate($event)"
+            ":class"="{ '-scrollToTop': scrolled }"
+            ":href"="scrolled ? '#' : '/'"
+            ":aria-label"="scrolled ? 'Scroll to top' : 'Back'"
+            ":title"="scrolled ? 'Scroll to top' : 'Back'"
         {
             span ."o-mainBarTimeline__tabIcon -back" aria-hidden="true" {}
         }

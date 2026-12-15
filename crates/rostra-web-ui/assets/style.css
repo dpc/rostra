@@ -2071,6 +2071,16 @@ emoji-picker {
   background: url('/assets/icons/arrow-left.svg') center/contain no-repeat;
 }
 
+.o-mainBarTimeline__back.-scrollToTop > .o-mainBarTimeline__tabIcon.-back {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .o-mainBarTimeline__tabIcon.-back {
+    transition: transform 180ms ease-in-out;
+  }
+}
+
 .o-mainBarTimeline__tabIcon.-profile {
   background: url('/assets/icons/circle-user.svg') center/contain no-repeat;
 }

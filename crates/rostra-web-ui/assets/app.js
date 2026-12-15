@@ -978,7 +978,10 @@ document.addEventListener("keydown", (e) => {
         btn.click();
       }
     } else if (e.key === "Enter") {
-      if (!selectedEl || e.target.closest(".m-postView__actionMenu")) return;
+      if (
+        !selectedEl ||
+        e.target.closest(".m-postView__actionMenu, .o-mainBarTimeline__back")
+      ) return;
       const main = selectedEl.querySelector(".m-postView__main[data-href]");
       if (main) {
         e.preventDefault();
@@ -1170,6 +1173,33 @@ window.addEventListener("ajax:missing", (event) => {
 // =============================================================================
 
 document.addEventListener("alpine:init", () => {
+  Alpine.data("timelineBack", (historyBack) => ({
+    // The app scrolls the body rather than the window.
+    scrolled: document.body.scrollTop > 0,
+
+    onPageScroll(event) {
+      if (event.target === document.body) {
+        this.scrolled = document.body.scrollTop > 0;
+      }
+    },
+
+    activate(event) {
+      if (
+        event.defaultPrevented || event.button !== 0 ||
+        event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+      ) return;
+
+      if (this.scrolled) {
+        event.preventDefault();
+        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        document.body.scrollTo({ top: 0, behavior: reduceMotion ? "instant" : "smooth" });
+      } else if (historyBack) {
+        event.preventDefault();
+        history.back();
+      }
+    },
+  }));
+
   Alpine.data("directMessageHistory", () => ({
     loadingOlder: false,
     loadingNew: false,
