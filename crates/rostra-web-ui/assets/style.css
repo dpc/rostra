@@ -414,12 +414,14 @@ img.u-userImage {
     flex-direction: row;
   }
 
-  .o-navBar {
+  .o-navBar,
+  .m-directMessages__sidebar {
     position: sticky;
     top: 0;
     align-self: start;
-    min-width: 280px;
-    max-width: 440px;
+  }
+
+  .o-navBar {
     padding: 10pt;
     padding-right: 5pt;
   }
@@ -428,8 +430,13 @@ img.u-userImage {
     max-width: min(50rem, calc(100% - 280px));
   }
 
-  .o-pageLayout > .o-navBar:has(.o-browse) {
+  .o-pageLayout > :is(.o-navBar, .m-directMessages__sidebar) {
     flex: 0 0 19rem;
+    min-width: 280px;
+    max-width: 440px;
+  }
+
+  .o-pageLayout > :is(.o-navBar:has(.o-browse), .m-directMessages__sidebar) {
     max-height: 100dvh;
     overflow-y: auto;
   }
@@ -4223,16 +4230,6 @@ body.-keyboard-nav * {
 
 .m-directMessages__sidebar > .o-navBar {
   position: static;
-}
-
-@media (min-width: 768px) {
-  .m-directMessages__sidebar {
-    position: sticky;
-    top: 0;
-    align-self: start;
-    max-height: 100dvh;
-    overflow-y: auto;
-  }
 }
 
 .m-directMessages__conversationPanel {
