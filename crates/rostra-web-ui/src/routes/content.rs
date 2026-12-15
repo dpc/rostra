@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use jotup::r#async::{AsyncRender, AsyncRenderOutputExt};
 use jotup::html::filters::AsyncSanitizeExt;
@@ -10,8 +11,10 @@ use url::Url;
 
 use crate::UiState;
 
+mod bare_links;
 mod filters;
 
+use bare_links::{LinkOrigin, PostRenderExt};
 use filters::{PrismCodeBlocks, RostraMedia, RostraProfileLinks, SanitizeUrls};
 
 /// Extension trait for adding rostra-specific rendering transformations
@@ -85,7 +88,7 @@ impl UiState {
         author_id: RostraId,
         content: &str,
     ) -> Markup {
-        self.render_content_with_external_media(client, author_id, content, true)
+        self.render_content_document(client, author_id, content, true)
             .await
     }
 
@@ -96,30 +99,32 @@ impl UiState {
         author_id: RostraId,
         content: &str,
     ) -> Markup {
-        self.render_content_with_external_media(client, author_id, content, false)
+        self.render_content_document(client, author_id, content, false)
             .await
     }
 
-    async fn render_content_with_external_media(
+    async fn render_content_document(
         &self,
         client: &ClientRef<'_>,
         author_id: RostraId,
         content: &str,
-        allow_external_media: bool,
+        public_post: bool,
     ) -> Markup {
-        // Compose filters: ProfileLinks -> Media -> (Prism + Sanitize via
-        // make_base_renderer)
+        let origin = Arc::new(LinkOrigin::default());
         let renderer = make_base_renderer(
             jotup::html::tokio::Renderer::default()
                 .rostra_profile_links(client.clone())
                 .rostra_media(client.clone(), author_id)
-                .external_media(allow_external_media),
+                .external_media(public_post)
+                .link_origin(origin.clone()),
         );
 
-        let out = renderer
-            .render_into_document(content)
-            .await
-            .expect("Rendering failed");
+        let out = if public_post {
+            renderer.render_post_document(content, &origin).await
+        } else {
+            renderer.render_into_document(content).await
+        }
+        .expect("Rendering failed");
 
         PreEscaped(String::from_utf8(out.into_inner()).expect("djot output is always valid utf8"))
     }

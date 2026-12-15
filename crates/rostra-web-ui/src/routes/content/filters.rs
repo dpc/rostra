@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use jotup::r#async::{AsyncRender, AsyncRenderOutput};
 use jotup::{AttributeKind, AttributeValue, Attributes, Container, Event};
@@ -181,6 +182,8 @@ pub(crate) struct RostraMedia<'s, 'c, R> {
     author_id: RostraId,
     /// Private pages permit navigation but not external inline loads.
     allow_external_media: bool,
+    /// Origin marker for generated prose links in this render, if enabled.
+    link_origin: Option<Arc<super::bare_links::LinkOrigin>>,
     /// Stack tracking media transformations in progress
     /// Also tracks other containers as None to maintain proper nesting
     container_stack: Vec<Option<MediaTransform<'s>>>,
@@ -193,6 +196,7 @@ impl<'s, 'c, R> RostraMedia<'s, 'c, R> {
             inner,
             author_id,
             allow_external_media: true,
+            link_origin: None,
             container_stack: vec![],
         }
     }
@@ -200,6 +204,12 @@ impl<'s, 'c, R> RostraMedia<'s, 'c, R> {
     /// Set whether external cards can expand inside this rendering context.
     pub(crate) fn external_media(mut self, allow: bool) -> Self {
         self.allow_external_media = allow;
+        self
+    }
+    /// Keep generated prose links as ordinary navigation rather than media
+    /// cards.
+    pub(super) fn link_origin(mut self, origin: Arc<super::bare_links::LinkOrigin>) -> Self {
+        self.link_origin = Some(origin);
         self
     }
 }
@@ -215,9 +225,17 @@ where
     async fn emit(&mut self, event: Event<'s>) -> Result<(), Self::Error> {
         match event {
             Event::Start(Container::Link(s, link_type), attr) => {
-                let id = url::Url::parse(&s)
-                    .ok()
-                    .and_then(|url| super::x_post_id(&url).map(str::to_owned));
+                let id = if self
+                    .link_origin
+                    .as_ref()
+                    .is_some_and(|origin| origin.is_generated())
+                {
+                    None
+                } else {
+                    url::Url::parse(&s)
+                        .ok()
+                        .and_then(|url| super::x_post_id(&url).map(str::to_owned))
+                };
                 self.container_stack
                     .push(Some(id.map_or(MediaTransform::OrdinaryLink, |id| {
                         MediaTransform::XPostLink { id }

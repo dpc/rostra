@@ -1,10 +1,12 @@
 use std::str::FromStr;
+use std::sync::Arc;
 
 use jotup::r#async::AsyncRenderOutputExt;
 
-use super::{RostraRenderExt, make_base_renderer};
+use super::{LinkOrigin, PostRenderExt, RostraRenderExt, make_base_renderer};
 use crate::UiState;
 
+mod bare_links;
 mod url_sanitization;
 mod xss_sanitization;
 
@@ -245,15 +247,26 @@ async fn production_external_media_cards_are_inert_escaped_and_context_scoped() 
 [ordinary YouTube](https://youtu.be/abc)
 
 [ordinary X](https://x.com/alice/status/456)
+
+Before *https://x.com/alice/status/789* after.
 "#;
     for allow in [true, false] {
+        let origin = Arc::new(LinkOrigin::default());
         let renderer = make_base_renderer(
             jotup::html::tokio::Renderer::default()
                 .rostra_profile_links(client_ref.clone())
                 .rostra_media(client_ref.clone(), id)
-                .external_media(allow),
+                .external_media(allow)
+                .link_origin(origin.clone()),
         );
-        let out = renderer.render_into_document(content).await.unwrap();
+        let out = if allow {
+            renderer
+                .render_post_document(content, &origin)
+                .await
+                .unwrap()
+        } else {
+            renderer.render_into_document(content).await.unwrap()
+        };
         let html = String::from_utf8(out.into_inner()).unwrap();
         let document = Html::parse_fragment(&html);
         let select = |s| Selector::parse(s).unwrap();
@@ -305,6 +318,10 @@ async fn production_external_media_cards_are_inert_escaped_and_context_scoped() 
         );
         assert!(html.contains("ordinary YouTube"));
         assert!(html.contains("ordinary X"));
+        assert!(document.select(&select("p")).any(|paragraph| {
+            paragraph.text().collect::<String>() == "Before https://x.com/alice/status/789 after."
+                && paragraph.select(&select("strong > a")).count() == usize::from(allow)
+        }));
         for link in document.select(&select("a.lazyload-message")) {
             assert_eq!(link.value().attr("rel"), Some("noopener noreferrer"));
         }
