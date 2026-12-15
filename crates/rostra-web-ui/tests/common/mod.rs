@@ -220,9 +220,17 @@ impl UiDriver {
     /// Upgrade the current cookie-authenticated session to the UI update
     /// stream.
     pub async fn updates_websocket(&self) -> tokio_tungstenite::WebSocketStream<reqwest::Upgraded> {
+        self.updates_websocket_at("/updates").await
+    }
+
+    /// Upgrade using the update URL supplied by the rendered page.
+    pub async fn updates_websocket_at(
+        &self,
+        path: &str,
+    ) -> tokio_tungstenite::WebSocketStream<reqwest::Upgraded> {
         let response = self
             .client
-            .get(self.url("/updates"))
+            .get(self.url(path))
             .header("Connection", "Upgrade")
             .header("Upgrade", "websocket")
             .header("Sec-WebSocket-Version", "13")

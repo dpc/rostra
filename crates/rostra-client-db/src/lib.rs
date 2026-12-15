@@ -118,6 +118,7 @@ mod shoutbox_scan;
 #[cfg(test)]
 mod shoutbox_tests;
 pub mod social;
+pub mod social_badges;
 mod social_post_materialization;
 pub mod social_post_mutation;
 mod social_post_mutation_ops;

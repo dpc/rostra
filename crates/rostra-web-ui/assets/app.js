@@ -1478,22 +1478,12 @@ document.addEventListener("alpine:init", () => {
     shoutbox: initial?.shoutbox || 0,
     messages: initial?.messages || 0,
     init() {
-      // Set up reactive title updates based on notifications
-      this.$watch("notifications", (count) => {
-        document.title =
-          count > 9
-            ? "Rostra (9+)"
-            : count > 0
-              ? `Rostra (${count})`
-              : "Rostra";
-      });
-      // Set initial title
-      document.title =
-        this.notifications > 9
-          ? "Rostra (9+)"
-          : this.notifications > 0
-            ? `Rostra (${this.notifications})`
-            : "Rostra";
+      const updateTitle = (count) => {
+        const badge = this.formatCount(count);
+        document.title = badge ? "Rostra (" + badge + ")" : "Rostra";
+      };
+      this.$watch("notifications", updateTitle);
+      updateTitle(this.notifications);
     },
     onUpdate(detail) {
       this.followees = detail.followees || 0;

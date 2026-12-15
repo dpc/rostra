@@ -295,13 +295,43 @@ impl SocialPost {
     /// converting the legacy `persona` field to a tag (0=personal,
     /// 1=professional, 2=civic).
     pub fn persona_tags(&self) -> BTreeSet<PersonaTag> {
-        if !self.persona_tags.is_empty() {
-            return self.persona_tags.clone();
+        Self::effective_persona_tags(self.persona, self.persona_tags.clone())
+    }
+
+    /// Read badge predicates from an already validated, indexed post without
+    /// materializing its body, URL or title.
+    #[cfg(feature = "serde")]
+    pub fn decode_badge_fields(
+        payload: &[u8],
+    ) -> super::serde::ContentDeserializationResult<(Option<ExternalEventId>, BTreeSet<PersonaTag>)>
+    {
+        #[derive(::serde::Deserialize)]
+        struct BadgeFields {
+            #[serde(rename = "r")]
+            reply_to: Option<ExternalEventId>,
+            #[serde(rename = "p")]
+            persona: Option<PersonaId>,
+            #[serde(rename = "t", default)]
+            persona_tags: BTreeSet<PersonaTag>,
         }
-        if let Some(tag) = self.persona.and_then(PersonaTag::from_persona_id) {
+
+        let fields: BadgeFields = cbor4ii::serde::from_slice(payload)?;
+        Ok((
+            fields.reply_to,
+            Self::effective_persona_tags(fields.persona, fields.persona_tags),
+        ))
+    }
+
+    fn effective_persona_tags(
+        persona: Option<PersonaId>,
+        tags: BTreeSet<PersonaTag>,
+    ) -> BTreeSet<PersonaTag> {
+        if tags.is_empty()
+            && let Some(tag) = persona.and_then(PersonaTag::from_persona_id)
+        {
             BTreeSet::from([tag])
         } else {
-            BTreeSet::new()
+            tags
         }
     }
 

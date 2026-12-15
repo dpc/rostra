@@ -46,7 +46,7 @@ fn bounded_lookahead_only_offers_pages_with_another_row() {
 
 #[tokio::test]
 async fn message_pages_use_the_shared_rostra_document_title() {
-    let response = page(maud::html! {}, maud::html! {}, false, 0);
+    let response = page(maud::html! {}, maud::html! {}, false, Default::default());
     let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
         .await
         .unwrap();

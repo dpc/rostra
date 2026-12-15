@@ -470,7 +470,7 @@ pub async fn post_post_preview_dialog(
 
     Ok(Maud(
         state
-            .render_nojs_full_page(&session, "Post Preview", body)
+            .render_nojs_full_page(&session, &cookies, "Post Preview", body)
             .await?,
     ))
 }
@@ -555,6 +555,7 @@ pub struct InlineReplyInput {
 pub async fn get_inline_reply(
     state: State<SharedState>,
     session: UserSession,
+    cookies: Cookies,
     AjaxRequest(is_ajax): AjaxRequest,
     headers: HeaderMap,
     Query(form): Query<InlineReplyInput>,
@@ -672,7 +673,7 @@ pub async fn get_inline_reply(
 
     Ok(Maud(
         state
-            .render_nojs_full_page(&session, "Post Reply", body)
+            .render_nojs_full_page(&session, &cookies, "Post Reply", body)
             .await?,
     ))
 }

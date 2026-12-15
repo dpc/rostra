@@ -31,9 +31,9 @@ pub(crate) fn timeline_back_link(history_back: bool) -> Markup {
 }
 
 /// Keep the private workspace's static counts in its AJAX replacement target.
-pub(crate) fn browse_navbar(
+pub(super) fn browse_navbar(
     active: &str,
-    counts: super::timeline::PendingCounts,
+    counts: super::pending_counts::PendingCounts,
     live: bool,
     profile: Markup,
     post_href: &str,
@@ -67,7 +67,11 @@ pub(crate) fn browse_navbar(
 ///
 /// Live callers supply the surrounding `badgeCounts` Alpine component. Private
 /// pages can use ordinary server counts without opening an updates connection.
-fn timeline_tab_links(active: &str, counts: super::timeline::PendingCounts, live: bool) -> Markup {
+fn timeline_tab_links(
+    active: &str,
+    counts: super::pending_counts::PendingCounts,
+    live: bool,
+) -> Markup {
     html! {
         @for (key, path, label, count) in [
             ("followees", "/following", "Following", counts.followees),
@@ -92,8 +96,7 @@ fn timeline_tab_links(active: &str, counts: super::timeline::PendingCounts, live
                         x-text=[live.then(|| format!("formatCount({key})"))]
                     {
                         @if count > 0 {
-                            (count.min(99))
-                            @if count > 99 { "+" }
+                            (super::pending_counts::badge_count_label(count))
                         }
                     }
                 }

@@ -10,6 +10,7 @@ use axum_extra::extract::Form;
 use maud::html;
 use scraper::{ElementRef, Html, Node, Selector};
 use serde::Deserialize;
+use tower_cookies::Cookies;
 use url::Url;
 
 use super::unlock::session::UserSession;
@@ -329,6 +330,7 @@ fn link_syntax(url: &Url, title: &str) -> String {
 pub(super) async fn post_link_dialog(
     State(state): State<SharedState>,
     session: UserSession,
+    cookies: Cookies,
     AjaxRequest(is_ajax): AjaxRequest,
     Form(mut form): Form<LinkInput>,
 ) -> RequestResult<impl IntoResponse> {
@@ -388,7 +390,7 @@ pub(super) async fn post_link_dialog(
             markup
         } else {
             state
-                .render_nojs_full_page(&session, "Add link", markup)
+                .render_nojs_full_page(&session, &cookies, "Add link", markup)
                 .await?
         }),
     ))

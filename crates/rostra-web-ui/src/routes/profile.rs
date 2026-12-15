@@ -102,6 +102,7 @@ pub struct FollowQueryParams {
 pub async fn get_follow_dialog(
     state: State<SharedState>,
     session: UserSession,
+    cookies: Cookies,
     AjaxRequest(is_ajax): AjaxRequest,
     OriginalUri(original_uri): OriginalUri,
     Path(profile_id): Path<RostraPathId>,
@@ -272,7 +273,7 @@ pub async fn get_follow_dialog(
 
     Ok(Maud(
         state
-            .render_nojs_full_page(&session, "Edit Follow", editor)
+            .render_nojs_full_page(&session, &cookies, "Edit Follow", editor)
             .await?,
     )
     .into_response())

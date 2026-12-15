@@ -1285,15 +1285,20 @@ impl Database {
         .expect("Storage error")
     }
 
-    /// Count shoutbox posts received after the given cursor.
+    /// Count shoutbox posts from other authors received after the given cursor.
     ///
     /// Used for counting unread shoutbox messages.
     pub async fn count_shoutbox_posts_since(
         &self,
         cursor: Option<ReceivedAtPaginationCursor>,
+        own_id: RostraId,
         limit: usize,
     ) -> usize {
+        if limit == 0 {
+            return 0;
+        }
         self.read_with(|tx| {
+            let events_table = tx.open_table(&events::TABLE)?;
             let shoutbox_by_received_at_table =
                 tx.open_table(&shoutbox_posts_by_received_at::TABLE)?;
 
@@ -1306,7 +1311,13 @@ impl Database {
             } else {
                 shoutbox_by_received_at_table.range(..)?
             } {
-                let _ = entry?;
+                let (_, event_id) = entry?;
+                let Some(event) = Self::get_event_tx(event_id.value_try()?, &events_table)? else {
+                    continue;
+                };
+                if event.author() == own_id {
+                    continue;
+                }
                 count += 1;
                 if limit <= count {
                     break;

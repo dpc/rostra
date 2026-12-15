@@ -24,6 +24,7 @@ use super::super::error::{
     BadRequestSnafu, ReadOnlyModeSnafu, RequestError, RequestResult, UserRequestError,
 };
 use super::cookies::CookiesExt as _;
+use super::pending_counts::{BADGE_COUNT_LIMIT, PendingCounts};
 use super::unlock::session::{RoMode, UserSession};
 use super::{Maud, fragment};
 use crate::html_utils::re_typeset;
@@ -33,15 +34,6 @@ use crate::routes::url::{
 };
 use crate::util::extractors::AjaxRequest;
 use crate::{LOG_TARGET, SharedState, UiState};
-
-#[derive(Default, Clone, Copy)]
-pub struct PendingCounts {
-    pub followees: usize,
-    pub network: usize,
-    pub notifications: usize,
-    pub shoutbox: usize,
-    pub messages: usize,
-}
 
 fn news_vote_controls_html_id(post_id: ExternalEventId) -> String {
     format!(
@@ -228,11 +220,11 @@ pub async fn get_updates(
     Form(query): Form<UpdatesQuery>,
 ) -> impl IntoResponse {
     let pending = PendingCounts {
-        followees: query.followees.unwrap_or(0),
-        network: query.network.unwrap_or(0),
-        notifications: query.notifications.unwrap_or(0),
-        shoutbox: query.shoutbox.unwrap_or(0),
-        messages: query.messages.unwrap_or(0),
+        followees: query.followees.unwrap_or(0).min(BADGE_COUNT_LIMIT),
+        network: query.network.unwrap_or(0).min(BADGE_COUNT_LIMIT),
+        notifications: query.notifications.unwrap_or(0).min(BADGE_COUNT_LIMIT),
+        shoutbox: query.shoutbox.unwrap_or(0).min(BADGE_COUNT_LIMIT),
+        messages: query.messages.unwrap_or(0).min(BADGE_COUNT_LIMIT),
     };
     let on_shoutbox = query.on_shoutbox.unwrap_or(false);
     ws.on_upgrade(move |ws| async move {
@@ -248,6 +240,7 @@ pub async fn get_updates(
 pub async fn get_post_replies(
     state: State<SharedState>,
     session: UserSession,
+    cookies: Cookies,
     AjaxRequest(is_ajax): AjaxRequest,
     OriginalUri(original_uri): OriginalUri,
     Path((post_thread_id, event_id)): Path<(EventPathId, EventPathId)>,
@@ -331,7 +324,7 @@ pub async fn get_post_replies(
 
     Ok(Maud(
         state
-            .render_nojs_full_page(&session, "Replies", body)
+            .render_nojs_full_page(&session, &cookies, "Replies", body)
             .await?,
     )
     .into_response())
@@ -340,13 +333,16 @@ pub async fn get_post_replies(
 #[bon::bon]
 impl UiState {
     /// Navigation for standalone pages without a timeline or live badges.
-    pub(crate) async fn static_navbar(&self, session: &UserSession) -> RequestResult<Markup> {
+    pub(crate) async fn static_navbar(
+        &self,
+        session: &UserSession,
+        cookies: &Cookies,
+    ) -> RequestResult<Markup> {
+        let client = self.client(session.id()).await?;
+        let counts = PendingCounts::read(self, session, &client.client_ref()?, cookies).await;
         Ok(fragment::browse_navbar(
             "",
-            PendingCounts {
-                messages: super::messages::unread_count(self, session).await,
-                ..Default::default()
-            },
+            counts,
             false,
             self.render_self_profile_summary(session).await?,
             "/following#compose",
@@ -388,11 +384,11 @@ impl UiState {
             .into_iter()
             .collect();
 
-        let mut followees_count = initial_pending.followees as u64;
-        let mut network_count = initial_pending.network as u64;
-        let mut notifications_count = initial_pending.notifications as u64;
-        let mut shoutbox_count = initial_pending.shoutbox as u64;
-        let mut messages_count = initial_pending.messages as u64;
+        let mut followees_count = initial_pending.followees;
+        let mut network_count = initial_pending.network;
+        let mut notifications_count = initial_pending.notifications;
+        let mut shoutbox_count = initial_pending.shoutbox;
+        let mut messages_count = initial_pending.messages;
         let mut message_badge_refresh = tokio::time::interval(Duration::from_secs(2));
         message_badge_refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
@@ -421,7 +417,7 @@ impl UiState {
                         continue;
                     }
 
-                    network_count += 1;
+                    network_count = (network_count + 1).min(BADGE_COUNT_LIMIT);
 
                     if followees
                         .get(&author)
@@ -433,7 +429,7 @@ impl UiState {
                             selector.matches_tags(&tags)
                         })
                     {
-                        followees_count += 1;
+                        followees_count = (followees_count + 1).min(BADGE_COUNT_LIMIT);
                     }
 
                     let is_reply_to_self =
@@ -443,7 +439,7 @@ impl UiState {
                         .is_self_mention(event_content.event.event_id.to_short())
                         .await;
                     if is_reply_to_self || is_self_mention {
-                        notifications_count += 1;
+                        notifications_count = (notifications_count + 1).min(BADGE_COUNT_LIMIT);
                     }
                 }
                 result = new_shoutbox.recv() => {
@@ -460,7 +456,7 @@ impl UiState {
 
                     // Only count shoutbox posts if not on shoutbox page
                     if !on_shoutbox && author != self_id {
-                        shoutbox_count += 1;
+                        shoutbox_count = (shoutbox_count + 1).min(BADGE_COUNT_LIMIT);
                     }
 
                     // Send the rendered shout for live updates (only if on shoutbox page)
@@ -475,7 +471,7 @@ impl UiState {
                     }
                 }
                 _ = message_badge_refresh.tick() => {
-                    messages_count = super::messages::unread_count(self, user).await as u64;
+                    messages_count = super::messages::unread_count(self, user).await;
                 }
             }
 
@@ -510,11 +506,11 @@ impl UiState {
 
     fn render_tab_badges(
         &self,
-        followees: u64,
-        network: u64,
-        notifications: u64,
-        shoutbox: u64,
-        messages: u64,
+        followees: usize,
+        network: usize,
+        notifications: usize,
+        shoutbox: usize,
+        messages: usize,
     ) -> Markup {
         let dispatch = format!(
             "$dispatch('badges:updated', {{ followees: {followees}, network: {network}, notifications: {notifications}, shoutbox: {shoutbox}, messages: {messages} }})"
@@ -585,18 +581,21 @@ impl UiState {
     ) -> RequestResult<Markup> {
         let client = self.client(session.id()).await?;
         let client_ref = client.client_ref()?;
-        let (pending_counts, debug_info) = self
-            .handle_notification_cookies(&client_ref, pagination.is_some(), cookies, mode)
-            .await?;
-        let pending_counts = PendingCounts {
-            messages: super::messages::unread_count(self, session).await,
-            ..pending_counts
+        let debug_info = if pagination.is_none() {
+            Self::mark_timeline_seen(&client_ref, cookies, mode).await
+        } else {
+            super::debug::NotificationDebugInfo::default()
+        };
+        let pending_counts = if is_ajax_request {
+            PendingCounts::default()
+        } else {
+            PendingCounts::read(self, session, &client_ref, cookies).await
         };
 
         let timeline = self
             .render_main_bar_timeline(session, mode)
             .maybe_pagination(pagination)
-            .pending_counts(pending_counts)
+            .maybe_ws_url((!is_ajax_request).then(|| pending_counts.websocket(false)))
             .debug_info(debug_info)
             .call()
             .await?;
@@ -654,125 +653,33 @@ impl UiState {
         .await
     }
 
-    pub(crate) async fn handle_notification_cookies(
-        &self,
+    async fn mark_timeline_seen(
         client: &ClientRef<'_>,
-        is_paginated: bool,
         cookies: &mut Cookies,
         mode: TimelineMode,
-    ) -> RequestResult<(PendingCounts, super::debug::NotificationDebugInfo)> {
+    ) -> super::debug::NotificationDebugInfo {
         use super::debug::NotificationDebugInfo;
 
-        // If this is a non-first page, we don't need to do anything
-        if is_paginated {
-            return Ok((PendingCounts::default(), NotificationDebugInfo::default()));
+        if matches!(mode, TimelineMode::Profile(_) | TimelineMode::News) {
+            return NotificationDebugInfo::default();
         }
 
-        match mode {
-            TimelineMode::Profile(_) | TimelineMode::News => {
-                Ok((PendingCounts::default(), NotificationDebugInfo::default()))
-            }
-            TimelineMode::Followees | TimelineMode::Network | TimelineMode::Notifications => {
-                let rostra_id = client.rostra_id();
-                let latest_cursor = client
-                    .db()
-                    .get_latest_social_post_received_at_cursor()
-                    .await;
-
-                // Save the cursor for the current tab
-                if let Some(cursor) = latest_cursor {
-                    match mode {
-                        TimelineMode::Followees => {
-                            cookies.save_followees_last_seen(rostra_id, cursor)
-                        }
-                        TimelineMode::Network => cookies.save_network_last_seen(rostra_id, cursor),
-                        TimelineMode::Notifications => {
-                            cookies.save_notifications_last_seen(rostra_id, cursor)
-                        }
-                        _ => {}
-                    }
-                }
-
-                // Count pending for all tabs (except the current one which is
-                // now 0)
-                let pending = self.count_pending_for_tabs(client, cookies, mode).await;
-
-                Ok((
-                    pending,
-                    NotificationDebugInfo::for_save(mode, latest_cursor),
-                ))
-            }
-        }
-    }
-
-    async fn count_pending_for_tabs(
-        &self,
-        client: &ClientRef<'_>,
-        cookies: &Cookies,
-        current_mode: TimelineMode,
-    ) -> PendingCounts {
         let rostra_id = client.rostra_id();
-
-        let followees_count = if current_mode == TimelineMode::Followees {
-            0
-        } else {
-            self.count_pending_for_tab(
-                client,
-                cookies.get_followees_last_seen(rostra_id),
-                TimelineMode::Followees,
-            )
-            .await
-        };
-
-        let network_count = if current_mode == TimelineMode::Network {
-            0
-        } else {
-            self.count_pending_for_tab(
-                client,
-                cookies.get_network_last_seen(rostra_id),
-                TimelineMode::Network,
-            )
-            .await
-        };
-
-        let notifications_count = if current_mode == TimelineMode::Notifications {
-            0
-        } else {
-            self.count_pending_for_tab(
-                client,
-                cookies.get_notifications_last_seen(rostra_id),
-                TimelineMode::Notifications,
-            )
-            .await
-        };
-
-        // Count pending shoutbox posts
-        let shoutbox_count = client
+        let latest_cursor = client
             .db()
-            .count_shoutbox_posts_since(cookies.get_shoutbox_last_seen(rostra_id), 10)
+            .get_latest_social_post_received_at_cursor()
             .await;
-
-        PendingCounts {
-            followees: followees_count,
-            network: network_count,
-            notifications: notifications_count,
-            shoutbox: shoutbox_count,
-            messages: 0,
+        if let Some(cursor) = latest_cursor {
+            match mode {
+                TimelineMode::Followees => cookies.save_followees_last_seen(rostra_id, cursor),
+                TimelineMode::Network => cookies.save_network_last_seen(rostra_id, cursor),
+                TimelineMode::Notifications => {
+                    cookies.save_notifications_last_seen(rostra_id, cursor)
+                }
+                TimelineMode::Profile(_) | TimelineMode::News => unreachable!(),
+            }
         }
-    }
-
-    async fn count_pending_for_tab(
-        &self,
-        client: &ClientRef<'_>,
-        cookie_cursor: Option<ReceivedAtPaginationCursor>,
-        mode: TimelineMode,
-    ) -> usize {
-        let start_cursor = cookie_cursor.map(|c| c.next());
-        let (posts, _) = client
-            .db()
-            .paginate_social_posts_by_received_at(start_cursor, 10, mode.to_filter_fn(client).await)
-            .await;
-        posts.len()
+        NotificationDebugInfo::for_save(mode, latest_cursor)
     }
 
     pub async fn render_post_replies(
@@ -831,7 +738,7 @@ impl UiState {
         #[builder(start_fn)] session: &UserSession,
         #[builder(start_fn)] mode: TimelineMode,
         pagination: Option<TimelineCursor>,
-        pending_counts: PendingCounts,
+        ws_url: Option<String>,
         debug_info: Option<super::debug::NotificationDebugInfo>,
     ) -> RequestResult<Markup> {
         let debug_info = debug_info.unwrap_or_default();
@@ -854,17 +761,9 @@ impl UiState {
         // Persona tags are embedded in post content, no batch lookup needed.
         // We just pass them through directly to the render functions.
 
-        let ws_url = format!(
-            "websocket('/updates?followees={f}&network={n}&notifications={no}&shoutbox={s}&messages={m}')",
-            f = pending_counts.followees,
-            n = pending_counts.network,
-            no = pending_counts.notifications,
-            s = pending_counts.shoutbox,
-            m = pending_counts.messages
-        );
         Ok(html! {
             div ."o-mainBarTimeline"
-                x-data=(ws_url)
+                x-data=[ws_url]
             {
                 @if !matches!(mode, TimelineMode::Profile(_)) {
                     (Self::render_page_tab_bar(mode.destination().1))

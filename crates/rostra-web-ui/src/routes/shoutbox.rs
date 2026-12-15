@@ -12,6 +12,7 @@ use tower_cookies::Cookies;
 use super::super::SharedState;
 use super::super::error::{ReadOnlyModeSnafu, RequestResult};
 use super::cookies::CookiesExt as _;
+use super::pending_counts::PendingCounts;
 use super::unlock::session::UserSession;
 use super::{Maud, fragment};
 use crate::UiState;
@@ -113,12 +114,8 @@ pub async fn get_shoutbox(
         }));
     }
 
-    // WebSocket URL for live updates (start with 0 counts, shoutbox is current
-    // page so 0)
-    let messages = super::messages::unread_count(&state, &session).await;
-    let ws_url = format!(
-        "websocket('/updates?followees=0&network=0&notifications=0&shoutbox=0&messages={messages}&on_shoutbox=true')"
-    );
+    let counts = PendingCounts::read(&state, &session, &client_ref, &cookies).await;
+    let ws_url = counts.websocket(pagination.is_none());
     // Render the shoutbox content with chat-like layout
     let shoutbox_content = html! {
         div ."o-shoutbox"
@@ -185,7 +182,7 @@ pub async fn get_shoutbox(
                 action="/shoutbox/post"
                 method="post"
                 x-data="shoutboxComposer"
-                "x-target.nofocus"="shoutbox-posts shoutbox-preview ajax-scripts"
+                "x-target.nofocus"=[pagination.is_none().then_some("shoutbox-posts shoutbox-preview ajax-scripts")]
                 "@ajax:before"=(form_ajax.before)
                 "@ajax:after"=(form_ajax.after)
                 "@ajax:success"="setTimeout(() => { const el = document.getElementById('shoutbox-messages'); el.scrollTop = el.scrollHeight; }, 50)"
@@ -272,10 +269,7 @@ pub async fn get_shoutbox(
     // Full page layout (hide new post form since shoutbox has its own input)
     let navbar = fragment::browse_navbar(
         "shoutbox",
-        super::timeline::PendingCounts {
-            messages,
-            ..Default::default()
-        },
+        counts,
         true,
         state.render_self_profile_summary(&session).await?,
         "/following#compose",
@@ -307,6 +301,7 @@ pub async fn get_shoutbox(
 pub async fn post_shoutbox(
     state: State<SharedState>,
     session: UserSession,
+    cookies: Cookies,
     AjaxRequest(is_ajax): AjaxRequest,
     Form(form): Form<ShoutboxPostInput>,
 ) -> RequestResult<Response> {
@@ -324,6 +319,7 @@ pub async fn post_shoutbox(
             let page = state
                 .render_nojs_full_page(
                     &session,
+                    &cookies,
                     "Shoutbox",
                     html! {
                         h1 { "Unable to publish shout" }

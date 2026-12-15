@@ -12,6 +12,7 @@ mod media;
 mod media_type;
 mod messages;
 mod new_post;
+mod pending_counts;
 mod post;
 mod profile;
 pub(crate) mod profile_self;

@@ -308,7 +308,7 @@ pub(super) type PostAuthorId = RostraPathId;
 pub async fn get_single_post(
     state: State<SharedState>,
     session: UserSession,
-    _cookies: Cookies,
+    cookies: Cookies,
     AjaxRequest(is_ajax): AjaxRequest,
     Query(query): Query<SinglePostQuery>,
     OriginalUri(original_uri): OriginalUri,
@@ -517,7 +517,7 @@ pub async fn get_single_post(
             (re_typeset())
         };
 
-        let navbar = state.static_navbar(&session).await?;
+        let navbar = state.static_navbar(&session, &cookies).await?;
         let main_content = html! {
             div ."o-mainBarTimeline" {
                 (crate::UiState::render_page_tab_bar("Post"))
@@ -567,7 +567,12 @@ pub async fn get_single_post(
         }
     };
 
-    Ok(Maud(state.render_nojs_full_page(&session, "Post", body).await?).into_response())
+    Ok(Maud(
+        state
+            .render_nojs_full_page(&session, &cookies, "Post", body)
+            .await?,
+    )
+    .into_response())
 }
 
 pub async fn delete_post(
@@ -859,6 +864,7 @@ fn reaction_picker(
 pub async fn get_heart_reaction_confirmation(
     state: State<SharedState>,
     session: UserSession,
+    cookies: Cookies,
     AjaxRequest(is_ajax): AjaxRequest,
     Query(input): Query<ReactionContextInput>,
     Path((author_id, event_id)): Path<(PostAuthorId, EventPathId)>,
@@ -889,7 +895,7 @@ pub async fn get_heart_reaction_confirmation(
     let body = reaction_picker(&action, post_thread_id, None, &cancel_url, disabled);
     Ok(Maud(
         state
-            .render_nojs_full_page(&session, "Publish Reaction", body)
+            .render_nojs_full_page(&session, &cookies, "Publish Reaction", body)
             .await?,
     )
     .into_response())
@@ -952,6 +958,7 @@ pub async fn post_heart_reaction(
 pub async fn get_reaction_delete_confirmation(
     state: State<SharedState>,
     session: UserSession,
+    cookies: Cookies,
     AjaxRequest(is_ajax): AjaxRequest,
     Query(input): Query<ReactionContextInput>,
     Path((author_id, event_id, reaction_event_id)): Path<(PostAuthorId, EventPathId, EventPathId)>,
@@ -1005,7 +1012,7 @@ pub async fn get_reaction_delete_confirmation(
     );
     Ok(Maud(
         state
-            .render_nojs_full_page(&session, "Remove Reaction", body)
+            .render_nojs_full_page(&session, &cookies, "Remove Reaction", body)
             .await?,
     )
     .into_response())
@@ -1159,11 +1166,13 @@ fn render_inline_edit_post_form(
 async fn standalone_edit_page(
     state: &UiState,
     session: &UserSession,
+    cookies: &Cookies,
     editor: Markup,
 ) -> RequestResult<Markup> {
     state
         .render_nojs_full_page(
             session,
+            cookies,
             "Edit Post",
             html! {
                 (editor)
@@ -1178,6 +1187,7 @@ async fn standalone_edit_page(
 pub async fn get_edit_post(
     state: State<SharedState>,
     session: UserSession,
+    cookies: Cookies,
     AjaxRequest(is_ajax): AjaxRequest,
     OriginalUri(original_uri): OriginalUri,
     Path((author_id, event_id)): Path<(PostAuthorId, EventPathId)>,
@@ -1246,7 +1256,7 @@ pub async fn get_edit_post(
     if is_ajax {
         Ok(Maud(form).into_response())
     } else {
-        Ok(Maud(standalone_edit_page(&state, &session, form).await?).into_response())
+        Ok(Maud(standalone_edit_page(&state, &session, &cookies, form).await?).into_response())
     }
 }
 
@@ -1342,6 +1352,7 @@ async fn resolve_owned_edit(
 pub async fn post_edit_post_preview(
     state: State<SharedState>,
     session: UserSession,
+    cookies: Cookies,
     AjaxRequest(is_ajax): AjaxRequest,
     Path((author_id, event_id)): Path<(PostAuthorId, EventPathId)>,
     Form(form): Form<EditPostInput>,
@@ -1359,7 +1370,7 @@ pub async fn post_edit_post_preview(
             &session,
             &post_record,
             &form,
-            is_ajax,
+            (!is_ajax).then_some(&cookies),
             None,
         )
         .await?,
@@ -1372,9 +1383,10 @@ async fn render_edit_preview(
     session: &UserSession,
     post_record: &SocialPostRecord<SocialPost>,
     form: &EditPostInput,
-    is_ajax: bool,
+    standalone_cookies: Option<&Cookies>,
     error: Option<&str>,
 ) -> RequestResult<Markup> {
+    let is_ajax = standalone_cookies.is_none();
     let self_id = client.rostra_id();
     let selected_tags = form.selected_tags(&post_record.content);
     let mut available_tags = client.db().get_persona_tags_for_id(self_id).await;
@@ -1447,16 +1459,16 @@ async fn render_edit_preview(
         }
     };
 
-    if is_ajax {
-        Ok(fragment::post_preview_dialog(preview, actions, true))
-    } else {
+    if let Some(cookies) = standalone_cookies {
         let body = html! {
             div ."o-mainBarTimeline__item" { (preview) }
             div ."o-mainBarTimeline__item" { (actions) }
         };
         state
-            .render_nojs_full_page(session, "Post Preview", body)
+            .render_nojs_full_page(session, cookies, "Post Preview", body)
             .await
+    } else {
+        Ok(fragment::post_preview_dialog(preview, actions, true))
     }
 }
 
@@ -1464,6 +1476,7 @@ async fn render_edit_preview(
 pub async fn post_edit_post(
     state: State<SharedState>,
     session: UserSession,
+    cookies: Cookies,
     AjaxRequest(is_ajax): AjaxRequest,
     Path((author_id, event_id)): Path<(PostAuthorId, EventPathId)>,
     Form(form): Form<EditPostInput>,
@@ -1488,7 +1501,10 @@ pub async fn post_edit_post(
             (blank && !form.back).then_some("Post content cannot be empty"),
         );
         if !is_ajax {
-            return Ok(Maud(standalone_edit_page(&state, &session, editor).await?).into_response());
+            return Ok(
+                Maud(standalone_edit_page(&state, &session, &cookies, editor).await?)
+                    .into_response(),
+            );
         }
         return Ok(Maud(html! {
             div id="post-preview-dialog" ."o-previewDialog" {}
@@ -1543,7 +1559,7 @@ pub async fn post_edit_post(
                 &session,
                 &post_record,
                 &form,
-                is_ajax,
+                (!is_ajax).then_some(&cookies),
                 Some(&message),
             )
             .await?;

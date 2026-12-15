@@ -1,5 +1,6 @@
 use maud::{DOCTYPE, Markup, html};
 use rostra_util::is_rostra_dev_mode_set;
+use tower_cookies::Cookies;
 
 use crate::UiState;
 use crate::error::RequestResult;
@@ -171,10 +172,11 @@ impl UiState {
     pub async fn render_nojs_full_page(
         &self,
         session: &UserSession,
+        cookies: &Cookies,
         title: &str,
         body: Markup,
     ) -> RequestResult<Markup> {
-        let navbar = self.static_navbar(session).await?;
+        let navbar = self.static_navbar(session, cookies).await?;
 
         let main_content = html! {
             div ."o-mainBarTimeline" {

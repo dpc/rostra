@@ -14,10 +14,12 @@ use maud::{DOCTYPE, Markup, html};
 use rostra_core::ShortEventId;
 use rostra_core::id::{RostraId, ToShort as _};
 use serde::Deserialize;
+use tower_cookies::Cookies;
 
 use self::error::MessageError;
 use self::session::MessageSession;
 pub(super) use self::settings::{get_retirement, get_settings, post_settings};
+use super::pending_counts::{BADGE_COUNT_LIMIT, PendingCounts, badge_count_label};
 use super::url::{RostraPathId, profile_url, redirect_to_canonical};
 use super::{Maud, fragment, recovery, search};
 use crate::layout::{PageResources, render_html_body};
@@ -48,7 +50,7 @@ pub(super) async fn unread_count(
     }
     match client
         .db()
-        .dm_count_unread(user.session_token().to_le_bytes(), None, 99)
+        .dm_count_unread(user.session_token().to_le_bytes(), None, BADGE_COUNT_LIMIT)
         .await
     {
         Ok(count) => count,
@@ -112,7 +114,12 @@ pub(super) fn sensitive_response(body: impl IntoResponse) -> Response {
 }
 
 /// Render the workspace through the shared application shell.
-fn page(conversation_panel: Markup, content: Markup, thread_open: bool, unread: usize) -> Response {
+fn page(
+    conversation_panel: Markup,
+    content: Markup,
+    thread_open: bool,
+    counts: PendingCounts,
+) -> Response {
     private_page(
         "m-directMessagesLayout",
         PageResources::PrivateRich,
@@ -120,7 +127,7 @@ fn page(conversation_panel: Markup, content: Markup, thread_open: bool, unread: 
             div ."m-directMessages__sidebar" ."-threadOpen"[thread_open] {
                 (fragment::browse_navbar(
                     "messages",
-                    super::timeline::PendingCounts { messages: unread, ..Default::default() },
+                    counts,
                     false,
                     html! {},
                     "/following#compose",
@@ -187,13 +194,13 @@ fn error_page(status: StatusCode, message: &str) -> Response {
             p { a href="/messages" { "Return to conversations" } }
         },
         true,
-        0,
+        PendingCounts::default(),
     );
     *response.status_mut() = status;
     response
 }
 
-fn sign_in_required_page() -> Response {
+fn sign_in_required_page(counts: PendingCounts) -> Response {
     let mut response = page(
         html! {},
         html! {
@@ -207,7 +214,7 @@ fn sign_in_required_page() -> Response {
             }
         },
         true,
-        0,
+        counts,
     );
     *response.status_mut() = StatusCode::FORBIDDEN;
     response
@@ -239,14 +246,14 @@ async fn conversation_panel_data(
     entries: &[rostra_client_db::dm::HistoryEntry],
 ) -> Result<ConversationPanel, MessageError> {
     let unread = db
-        .dm_count_unread(session.read_key(), None, 99)
+        .dm_count_unread(session.read_key(), None, BADGE_COUNT_LIMIT)
         .await
         .map_err(storage_error)?;
     let mut rows = Vec::with_capacity(entries.len());
     for entry in entries {
         let peer = peer_of(entry, session.user.id());
         let pending = db
-            .dm_count_unread(session.read_key(), Some(peer), 99)
+            .dm_count_unread(session.read_key(), Some(peer), BADGE_COUNT_LIMIT)
             .await
             .map_err(storage_error)?;
         let profile = db.get_social_profile(peer).await;
@@ -319,9 +326,9 @@ fn render_conversation_panel(
                     {
                         span ."m-directMessages__conversationPeer" { (display_name) }
                         @if *pending > 0 {
-                            span ."m-directMessages__unread" aria-label=(format!("{pending} unread messages")) {
-                                ((*pending).min(99))
-                                @if *pending >= 99 { "+" }
+                            @let label = badge_count_label(*pending);
+                            span ."m-directMessages__unread" aria-label=(format!("{label} unread messages")) {
+                                (label)
                             }
                         }
                     }
@@ -410,6 +417,7 @@ pub(super) struct ConversationsQuery {
 /// List a bounded page of conversations without reading unrelated history.
 pub(super) async fn get_messages(
     session: MessageSession,
+    cookies: Cookies,
     Query(query): Query<ConversationsQuery>,
 ) -> MessageResult {
     let client = session.client().ok_or_else(access_error)?;
@@ -428,7 +436,8 @@ pub(super) async fn get_messages(
         )
     });
     let panel_data = conversation_panel_data(client.db(), &session, &entries).await?;
-    let unread = panel_data.unread;
+    let mut counts = PendingCounts::read_public(&client, &cookies).await;
+    counts.messages = panel_data.unread;
     let panel = render_conversation_panel(&panel_data, next.as_deref(), None);
     Ok(page(
         panel,
@@ -440,7 +449,7 @@ pub(super) async fn get_messages(
             }
         },
         false,
-        unread,
+        counts,
     ))
 }
 
@@ -508,6 +517,7 @@ struct ThreadRender<'a> {
 pub(super) async fn get_thread(
     State(state): State<SharedState>,
     session: MessageSession,
+    cookies: Cookies,
     Path(path): Path<RostraPathId>,
     OriginalUri(uri): OriginalUri,
     AjaxRequest(is_ajax): AjaxRequest,
@@ -544,6 +554,7 @@ pub(super) async fn get_thread(
     render_thread(
         &state,
         &session,
+        &cookies,
         peer,
         ThreadRender {
             query,
@@ -560,6 +571,7 @@ pub(super) async fn get_thread(
 async fn render_thread(
     state: &UiState,
     session: &MessageSession,
+    cookies: &Cookies,
     peer: RostraId,
     render: ThreadRender<'_>,
 ) -> MessageResult {
@@ -733,7 +745,8 @@ async fn render_thread(
     );
     let conversations = db.dm_conversations(None, 32).await.map_err(storage_error)?;
     let panel_data = conversation_panel_data(db, session, &conversations).await?;
-    let unread_after = panel_data.unread;
+    let mut counts = PendingCounts::read_public(&client, cookies).await;
+    counts.messages = panel_data.unread;
     let panel = render_conversation_panel(&panel_data, None, Some(peer));
     let loading = fragment::AjaxLoadingAttrs::for_class("m-directMessages__sendButton");
     let mut response = page(
@@ -816,7 +829,7 @@ async fn render_thread(
             }
         },
         true,
-        unread_after,
+        counts,
     );
     if let Some((status, _)) = error {
         *response.status_mut() = status;
@@ -861,6 +874,7 @@ pub(super) struct SendForm {
 pub(super) async fn post_message(
     State(state): State<SharedState>,
     session: MessageSession,
+    cookies: Cookies,
     Path(path): Path<RostraPathId>,
     AjaxRequest(is_ajax): AjaxRequest,
     Form(form): Form<SendForm>,
@@ -884,6 +898,7 @@ pub(super) async fn post_message(
         return render_thread(
             &state,
             &session,
+            &cookies,
             peer,
             ThreadRender {
                 query: ThreadQuery::default(),
@@ -906,6 +921,7 @@ pub(super) async fn post_message(
         return render_thread(
             &state,
             &session,
+            &cookies,
             peer,
             ThreadRender {
                 query: ThreadQuery::default(),

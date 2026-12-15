@@ -4,10 +4,12 @@ use axum::extract::FromRequestParts;
 use axum::http::{StatusCode, request};
 use axum::response::{IntoResponse, Response};
 use rostra_core::id::RostraIdSecretKey;
+use tower_cookies::Cookies;
 use tower_sessions::Session;
 
 use super::{error_page, sign_in_required_page};
 use crate::SharedState;
+use crate::routes::pending_counts::PendingCounts;
 use crate::routes::unlock::session::UserSession;
 
 const CSRF_KEY: &str = "direct_messages_csrf";
@@ -34,21 +36,26 @@ impl FromRequestParts<SharedState> for MessageSession {
         let user = UserSession::from_request_parts(parts, state)
             .await
             .map_err(IntoResponse::into_response)?;
-        let secret = state
-            .id_secret(user.session_token())
-            .ok_or_else(sign_in_required_page)?;
-        let handle = state
-            .client(user.id())
-            .await
-            .map_err(|_| sign_in_required_page())?;
+        let Some(secret) = state.id_secret(user.session_token()) else {
+            let mut counts = PendingCounts::default();
+            if let Some(cookies) = parts.extensions.get::<Cookies>()
+                && let Ok(handle) = state.client(user.id()).await
+                && let Ok(client) = handle.client_ref()
+            {
+                counts = PendingCounts::read_public(&client, cookies).await;
+            }
+            return Err(sign_in_required_page(counts));
+        };
+        let sign_in = || sign_in_required_page(PendingCounts::default());
+        let handle = state.client(user.id()).await.map_err(|_| sign_in())?;
         handle
             .client_ref()
-            .map_err(|_| sign_in_required_page())?
+            .map_err(|_| sign_in())?
             .require_dm_authority(secret)
-            .map_err(|_| sign_in_required_page())?;
+            .map_err(|_| sign_in())?;
         let session = Session::from_request_parts(parts, state)
             .await
-            .map_err(|_| sign_in_required_page())?;
+            .map_err(|_| sign_in())?;
         Ok(Self {
             user,
             secret,
