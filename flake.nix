@@ -209,6 +209,7 @@
                   # anything and thus not detect anything
                   cargoArtifacts = workspaceDeps;
                   doInstallCargoArtifacts = false;
+                  env.CARGO_BUILD_WARNINGS = "deny";
                   cargoClippyExtraArgs = "-- -D warnings";
                 };
 

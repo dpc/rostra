@@ -2,7 +2,6 @@
 set -euo pipefail
 
 readonly packages=(
-  rostra-util
   rostra-util-error
   rostra-util-fmt
   rostra-util-dedup-chan
@@ -16,7 +15,6 @@ readonly packages=(
   rostra-client
 )
 readonly registry_dry_run_packages=(
-  rostra-util
   rostra-util-error
   rostra-util-fmt
   rostra-util-dedup-chan
@@ -85,7 +83,7 @@ readonly cargo_target_dir version
 
 package_dir() {
   case "$1" in
-    rostra-util | rostra-util-error | rostra-util-fmt | rostra-util-dedup-chan | \
+    rostra-util-error | rostra-util-fmt | rostra-util-dedup-chan | \
       rostra-jpeg-validate | rostra-core | rostra-p2p-api | rostra-djot | rostra-p2p | \
       rostra-dm | rostra-client-db | rostra-client)
       printf 'crates/%s\n' "$1"
@@ -133,11 +131,10 @@ unpublished_dependencies() {
       ;;
     rostra-client-db)
       printf '%s\n' \
-        rostra-util rostra-util-error rostra-util-fmt \
-        rostra-util-dedup-chan rostra-jpeg-validate rostra-core rostra-p2p-api rostra-djot rostra-p2p rostra-dm
+        rostra-util-error rostra-util-dedup-chan rostra-jpeg-validate rostra-core rostra-djot rostra-dm
       ;;
     rostra-client)
-      printf '%s\n' "${packages[@]:0:11}"
+      printf '%s\n' "${packages[@]:0:${#packages[@]}-1}"
       ;;
   esac
 }
@@ -318,8 +315,8 @@ for package in "${registry_dry_run_packages[@]}"; do
     --allow-dirty --dry-run -p "$package"
 done
 
-cat <<'EOF'
-Validated all twelve local package artifacts, standalone rostra-p2p, and the
+cat <<EOF
+Validated all ${#packages[@]} local package artifacts, standalone rostra-p2p, and the
 isolated rostra-client consumer.
 Registry dry-runs for the remaining packages require publishing their
 internal Rostra dependencies first; see docs/releasing-rostra-client.md.

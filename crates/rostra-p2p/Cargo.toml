@@ -26,7 +26,6 @@ bao-tree = { workspace = true }
 bincode = { workspace = true }
 convi = { workspace = true }
 data-encoding = { workspace = true }
-futures = { workspace = true }
 iroh-io = { workspace = true }
 iroh = { workspace = true }
 pkarr = { workspace = true, features = ["dht", "relays"] }
@@ -36,7 +35,6 @@ serde = { workspace = true, optional = true }
 snafu = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
-tracing-subscriber = { workspace = true }
 
 [lints]
 workspace = true

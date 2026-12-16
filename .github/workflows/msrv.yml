@@ -23,4 +23,6 @@ jobs:
           toolchain: "1.100.1"
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32
       - run: cargo check --locked --workspace --all-targets
+        env:
+          CARGO_BUILD_WARNINGS: deny
       - run: just check-client-release

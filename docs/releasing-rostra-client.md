@@ -9,7 +9,6 @@ just check-client-release
 The check packages these crates in publication order:
 
 ```text
-rostra-util
 rostra-util-error
 rostra-util-fmt
 rostra-util-dedup-chan
@@ -31,9 +30,9 @@ This preserves the file-selection behavior of a live publish while preventing
 temporary dependency resolution from rewriting the live `Cargo.lock` during
 parallel CI jobs. While generating downstream archives, temporary Cargo
 configuration patches use already generated internal dependencies because their
-versions do not exist in the crates.io index yet. The check then extracts all twelve
-archives into a temporary directory and creates an unrelated binary crate outside
-the workspace. A narrowly scoped `[patch.crates-io]` table points each Rostra
+versions do not exist in the crates.io index yet. The check then extracts
+all eleven archives into a temporary directory and creates an unrelated binary
+crate outside the workspace. A narrowly scoped `[patch.crates-io]` table points each Rostra
 dependency at one extracted archive. `cargo check` compiles that consumer in a
 fresh target directory, and `cargo metadata` confirms that every Rostra package
 came from the extracted artifacts rather than a sibling workspace source.
@@ -43,10 +42,9 @@ closure before their versions exist on crates.io; it does not simulate registry
 resolution. A separate check compiles the extracted `rostra-p2p` artifact against
 the extracted `rostra-core` artifact and patches `rostra-jpeg-validate` to its
 extracted artifact, so a synchronized version bump does not depend on those
-versions already existing in the registry. The check runs real
-`cargo publish --dry-run` verification for the four utility packages, the JPEG
-validator and `rostra-p2p-api`, which have no unpublished Rostra dependencies
-at the current version.
+versions already existing in the registry. The check runs `cargo publish --dry-run`
+for the three utility packages, the JPEG validator and `rostra-p2p-api`. None
+has unpublished Rostra dependencies at the current version.
 
 The extracted consumer enables `rostra-client-db/native-media-jpeg` and
 `rostra-core/avatar-display`. Package the separately named, dependency-free JPEG
@@ -96,12 +94,12 @@ cargo publish --dry-run -p rostra-client
 cargo publish -p rostra-client
 ```
 
-Apply the same dry-run-then-publish sequence to all twelve packages in the list.
+Run the dry-run and publish steps for all eleven packages listed above.
 The final registry dry-runs prove what the local patch cannot: crates.io index
 availability and normalized registry dependency resolution for each staged
 package. A dry-run never uploads; only the subsequent real publish validates
-credentials, package ownership, and the live upload service. Do not include
-`rostra-web-ui` or `axum-dpc-static-assets` in this release; they are outside
-this publication closure. After all twelve package versions are available and a
+credentials, package ownership, and the live upload service. This release excludes
+`rostra-util`, `rostra-web-ui`, and `axum-dpc-static-assets` because they are
+outside the publication closure. After all eleven package versions are available and a
 fresh registry-only consumer succeeds, tag the unchanged release commit and
 publish that tag through the project's canonical Radicle remote.

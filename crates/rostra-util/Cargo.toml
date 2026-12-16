@@ -24,6 +24,3 @@ default = []
 
 [lints]
 workspace = true
-
-[dependencies]
-snafu = { workspace = true }

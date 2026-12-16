@@ -4665,7 +4665,6 @@ dependencies = [
  "rostra-dm",
  "rostra-p2p",
  "rostra-p2p-api",
- "rostra-util",
  "rostra-util-dedup-chan",
  "rostra-util-error",
  "rostra-util-fmt",
@@ -4696,7 +4695,6 @@ dependencies = [
  "futures",
  "iroh",
  "iroh-base",
- "iroh-io",
  "itertools",
  "proptest",
  "rand 0.10.3",
@@ -4706,12 +4704,8 @@ dependencies = [
  "rostra-djot",
  "rostra-dm",
  "rostra-jpeg-validate",
- "rostra-p2p",
- "rostra-p2p-api",
- "rostra-util",
  "rostra-util-dedup-chan",
  "rostra-util-error",
- "rostra-util-fmt",
  "serde",
  "serde_json",
  "snafu",
@@ -4800,7 +4794,6 @@ dependencies = [
  "bincode",
  "convi",
  "data-encoding",
- "futures",
  "iroh",
  "iroh-io",
  "pkarr",
@@ -4810,28 +4803,15 @@ dependencies = [
  "snafu",
  "tokio",
  "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]
 name = "rostra-p2p-api"
 version = "0.1.3"
-dependencies = [
- "anyhow",
- "futures",
- "iroh",
- "snafu",
- "tokio",
- "tracing",
- "tracing-subscriber",
-]
 
 [[package]]
 name = "rostra-util"
 version = "0.1.3"
-dependencies = [
- "snafu",
-]
 
 [[package]]
 name = "rostra-util-bind-addr"
