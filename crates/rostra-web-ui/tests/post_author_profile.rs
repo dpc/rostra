@@ -77,8 +77,9 @@ async fn author_bio_stays_on_the_profile_page() {
     let response = viewer.get(&format!("/profile/{author_short}")).await;
     assert_eq!(response.status(), 200);
     let profile_page = Html::parse_document(&response.text().await.unwrap());
-    let bio_link =
-        Selector::parse("#profile-summary > header + div a[href='https://example.org/notes']")
-            .unwrap();
+    let bio_link = Selector::parse(
+        "#profile-summary .m-profileSummary__bio a[href='https://example.org/notes']",
+    )
+    .unwrap();
     assert!(profile_page.select(&bio_link).next().is_some());
 }

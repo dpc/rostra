@@ -94,10 +94,11 @@ with no visible section heading.
 In narrow layouts, navigation can hide visible labels while keeping the text
 accessible. The Post button opens the new post editor at the top of the
 timeline. The reading surface keeps a contextual header with a back link.
-On profile pages, a single header replaces the separate contextual header and
-groups Back, the avatar and name, the copy ID control, and the Atom feed link.
-For other accounts, the same header includes Follow and Message. If the profile
-has a bio, it appears below the header in compact type.
+Profile pages reuse the sticky contextual header with its Back and scroll-to-top
+control. The header also shows the name on one line, a copy ID control, and an
+Atom feed link. Below the header, the larger avatar stays in the left column
+even without a bio. The right column holds the bio, if present, and shows
+Follow and Message when you view another account.
 
 Private messages reuse the same palette and controls but have a conversation
 list and thread workspace. At mobile widths, an open thread hides the

@@ -61,7 +61,7 @@ async fn profile_page_shows_one_heading_with_the_viewed_name_or_fallback() {
             .select(&Selector::parse("main").unwrap())
             .next()
             .unwrap();
-        let headings = Selector::parse("#profile-summary header h1").unwrap();
+        let headings = Selector::parse(".o-mainBarTimeline > .o-mainBarTimeline__tabs h1").unwrap();
         let mut names = main.select(&headings);
         let heading = names.next().unwrap();
         assert_eq!(heading.text().collect::<String>(), expected);
@@ -76,18 +76,24 @@ async fn profile_page_shows_one_heading_with_the_viewed_name_or_fallback() {
             1
         );
         for selector in [
-            "#profile-summary header a[aria-label='Back'][href='/']",
+            ".o-mainBarTimeline > .o-mainBarTimeline__tabs a[aria-label='Back'][href='/']",
             &format!(
-                "#profile-summary header a[aria-label='Atom feed'][href='/profile/{}/atom.xml']",
+                ".o-mainBarTimeline > .o-mainBarTimeline__tabs a[aria-label='Atom feed'][href='/profile/{}/atom.xml']",
                 id.to_short()
             ),
+            "#profile-summary > img[alt][src]",
             "#profile-summary ~ #timeline-posts",
         ] {
             assert_eq!(main.select(&Selector::parse(selector).unwrap()).count(), 1);
         }
 
         let bio = main
-            .select(&Selector::parse("#profile-summary .m-profileSummary__bio").unwrap())
+            .select(
+                &Selector::parse(
+                    "#profile-summary.m-profileSummary__details .m-profileSummary__bio",
+                )
+                .unwrap(),
+            )
             .next();
         assert_eq!(bio.is_some(), id == viewer);
         if let Some(bio) = bio {
@@ -133,10 +139,8 @@ async fn timelines_omit_profile_actions_and_profile_pages_keep_them() {
         let document = Html::parse_document(&response.text().await.unwrap());
         let copy = document
             .select(
-                &Selector::parse(
-                    "#profile-summary .m-profileSummary__identity button[aria-label='Copy RostraId']",
-                )
-                .unwrap(),
+                &Selector::parse(".o-mainBarTimeline__tabs button[aria-label='Copy RostraId']")
+                    .unwrap(),
             )
             .next()
             .unwrap();
@@ -156,7 +160,12 @@ async fn timelines_omit_profile_actions_and_profile_pages_keep_them() {
         assert_eq!(document.select(&message).next().is_some(), id != viewer);
         assert_eq!(document.select(&follow).next().is_some(), id != viewer);
         let actions = document
-            .select(&Selector::parse("#profile-summary header .m-profileSummary__buttons").unwrap())
+            .select(
+                &Selector::parse(
+                    "#profile-summary.m-profileSummary__details .m-profileSummary__buttons",
+                )
+                .unwrap(),
+            )
             .next();
         assert_eq!(actions.is_some(), id != viewer);
         if let Some(actions) = actions {

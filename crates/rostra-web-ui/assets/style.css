@@ -517,7 +517,7 @@ img.u-userImage {
   scroll-margin-top: 3rem;
 }
 
-.o-compose, .m-profileSummary.-profilePage > .m-profileSummary__header {
+.o-compose {
   padding: 0.75rem;
   background: var(--color-tab-inactive-bg);
   border-bottom: 1px solid var(--color-timeline-item-border);
@@ -1618,55 +1618,11 @@ emoji-picker {
   min-width: 0;
 }
 
-.m-profileSummary__header {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  width: 100%;
-}
-
-.m-profileSummary__identity {
-  display: flex;
-  align-items: center;
-  flex: 1 1 12rem;
-  min-width: 0;
-}
-
 .m-profileSummary__displayName {
   height: 1.1rem;
   line-height: 1.1rem;
   vertical-align: middle;
   font-size: 1rem;
-}
-
-.m-profileSummary__identity .m-profileSummary__displayName {
-  min-width: 0;
-  height: auto;
-  margin: 0 0.25rem 0 0;
-  font-size: 1.25rem;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-}
-
-.m-profileSummary__header .m-profileSummary__userImage {
-  flex: 0 0 auto;
-  margin: 0;
-}
-
-.m-profileSummary__header :is(.o-mainBarTimeline__back, .m-profileSummary__feedLink, .m-profileSummary__copyButton) {
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 2.25rem;
-  min-height: 2.5rem;
-  padding: 0;
-  background-image: none;
-  border-radius: var(--border-radius-std);
-}
-
-.m-profileSummary__header :is(.o-mainBarTimeline__back, .m-profileSummary__feedLink):hover {
-  background-color: var(--color-button-bg-hover);
 }
 
 .m-profileSummary__bio {
@@ -1678,28 +1634,41 @@ emoji-picker {
   overflow-wrap: anywhere;
 }
 
-.m-profileSummary.-profilePage {
-  gap: 0;
+.m-profileSummary__details {
+  display: grid;
+  grid-template-columns: clamp(4.5rem, 20cqw, 8rem) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(0.75rem, 3cqw, 1.25rem);
+  width: 100%;
+  padding: 1rem clamp(0.75rem, 3cqw, 1.25rem);
+  background-color: var(--color-timeline-bg);
+  border-block: 1px solid var(--color-timeline-item-border);
 }
 
-.m-profileSummary.-profilePage > .m-profileSummary__bio {
-  min-width: 0;
-  padding: 1rem 1.25rem;
+.m-profileSummary__details > .m-profileSummary__userImage {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+  margin: 0;
+}
+
+.m-profileSummary__details .m-profileSummary__bio {
+  padding: 0;
   border: 0;
-  border-bottom: 1px solid var(--color-timeline-item-border);
   font-size: 0.9375rem;
   line-height: 1.45;
 }
 
-.m-profileSummary.-profilePage .m-profileSummary__bio :is(h1, h2, h3, h4, h5, h6) {
+.m-profileSummary__details .m-profileSummary__bio :is(h1, h2, h3, h4, h5, h6) {
   font-size: 1em;
 }
 
-.m-profileSummary.-profilePage .m-profileSummary__bio :is(h1, h2, h3, h4, h5, h6, p, ul, ol, blockquote) {
+.m-profileSummary__details .m-profileSummary__bio :is(h1, h2, h3, h4, h5, h6, p, ul, ol, blockquote) {
   margin-block: 0.375rem;
 }
 
-.m-profileSummary.-profilePage .m-profileSummary__bio section + section {
+.m-profileSummary__details .m-profileSummary__bio section + section {
   margin-block-start: 0.625rem;
 }
 
@@ -1722,21 +1691,6 @@ emoji-picker {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-}
-
-@container (max-width: 30rem) {
-  .m-profileSummary__header {
-    align-items: flex-start;
-  }
-
-  .m-profileSummary__identity {
-    flex-basis: 0;
-    flex-wrap: wrap;
-  }
-
-  .m-profileSummary__buttons {
-    flex-basis: 100%;
-  }
 }
 
 .m-profileSummary__messageButton,
@@ -1771,7 +1725,7 @@ emoji-picker {
 }
 
 .m-profileSummary__buttons .u-button:focus-visible,
-.m-profileSummary__header :is(.o-mainBarTimeline__back, .m-profileSummary__feedLink, .m-profileSummary__copyButton):focus-visible {
+.o-mainBarTimeline__tabs > :is(.m-profileSummary__feedLink, .m-profileSummary__copyButton):focus-visible {
   outline: 2px solid var(--color-link);
   outline-offset: 2px;
 }
@@ -2078,6 +2032,28 @@ emoji-picker {
 .o-mainBarTimeline__tabs>.o-mainBarTimeline__back {
   flex: 0 0 auto;
   padding-inline: 1rem;
+}
+
+.o-mainBarTimeline__tabs > .-profileTitle {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  text-align: start;
+  font-size: 1.25rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.o-mainBarTimeline__tabs > :is(.m-profileSummary__feedLink, .m-profileSummary__copyButton) {
+  flex: 0 0 2.5rem;
+  padding: 0;
+  border-radius: var(--border-radius-std);
+}
+
+.o-mainBarTimeline__tabs > .m-profileSummary__feedLink:hover {
+  background-color: var(--color-button-bg-hover);
 }
 
 .o-mainBarTimeline__tabIcon {

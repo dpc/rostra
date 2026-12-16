@@ -761,11 +761,22 @@ impl UiState {
         // Persona tags are embedded in post content, no batch lookup needed.
         // We just pass them through directly to the render functions.
 
+        let viewed_profile = if let TimelineMode::Profile(profile_id) = mode {
+            Some((
+                profile_id,
+                self.get_social_profile(profile_id, &client_ref).await,
+            ))
+        } else {
+            None
+        };
+
         Ok(html! {
             div ."o-mainBarTimeline"
                 x-data=[ws_url]
             {
-                @if !matches!(mode, TimelineMode::Profile(_)) {
+                @if let Some((profile_id, profile)) = &viewed_profile {
+                    (super::profile::render_profile_tab_bar(*profile_id, &profile.display_name))
+                } @else {
                     (Self::render_page_tab_bar(mode.destination().1))
                 }
                 section id="compose" ."o-compose" tabindex="-1" {
@@ -781,8 +792,8 @@ impl UiState {
                     }
                     div id="new-post-preview" ."o-mainBarTimeline__item -preview -empty" x-sync { }
                 }
-                @if let TimelineMode::Profile(profile_id) = mode {
-                    (self.render_profile_summary(profile_id, session, self.ro_mode(session)).await?)
+                @if let Some((profile_id, profile)) = &viewed_profile {
+                    (self.render_profile_summary(*profile_id, profile, client_ref.clone(), self.ro_mode(session)).await)
                 }
                 // DEBUG: notification counting info (enable with ROSTRA_DEBUG_NOTIFICATIONS=1)
                 (debug_info.render())

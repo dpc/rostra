@@ -7,6 +7,8 @@ use axum::Form;
 use axum::extract::{OriginalUri, Path, Query, State};
 use axum::response::{IntoResponse, Redirect, Response};
 use maud::{Markup, html};
+use rostra_client::ClientRef;
+use rostra_client_db::IdSocialProfileRecord;
 use rostra_client_db::social::EventPaginationCursor;
 use rostra_core::event::PersonaTag;
 use rostra_core::event::content_kind::PersonasTagsSelector;
@@ -342,11 +344,11 @@ pub async fn post_follow(
     let followees = client_ref.db().get_followees(session.id()).await;
     let followers = client_ref.db().get_followers(session.id()).await;
 
+    let profile = state.get_social_profile(profile_id, &client_ref).await;
+
     Ok(Maud(html! {
         // Update the profile summary (for profile page)
-        (state
-            .render_profile_summary(profile_id, &session, state.ro_mode(&session))
-            .await?)
+        (state.render_profile_summary(profile_id, &profile, client_ref, state.ro_mode(&session)).await)
 
         // Update the followee list (for settings/following page)
         (state.render_followee_list(&session, followees).await?)
@@ -372,57 +374,61 @@ fn follow_form_selector(follow_type: &str, personas: &[String]) -> PersonasTagsS
     }
 }
 
+/// Render the profile title and identity controls in the shared sticky tab bar.
+pub(super) fn render_profile_tab_bar(profile_id: RostraId, display_name: &str) -> Markup {
+    fragment::timeline_tab_bar(
+        true,
+        html! {
+            h1 ."-profileTitle" title=(display_name) { (display_name) }
+            (fragment::button("m-profileSummary__copyButton", "")
+                .button_type("button")
+                .requires_js(true)
+                .data_value(&profile_id.to_string())
+                .onclick("copyIdToClipboard(event)")
+                .aria_label("Copy RostraId")
+                .title("Copy RostraId")
+                .call())
+            a ."m-profileSummary__feedLink" href=(profile_feed_url(profile_id))
+                title="Atom feed" aria-label="Atom feed"
+            {
+                span ."o-mainBarTimeline__tabIcon -feed" aria-hidden="true" {}
+            }
+        },
+    )
+}
+
 impl UiState {
-    /// Render the profile page header and bio.
-    pub async fn render_profile_summary(
+    /// Render the avatar, actions, and bio below the profile tab bar.
+    pub(super) async fn render_profile_summary(
         &self,
         profile_id: RostraId,
-        session: &UserSession,
+        profile: &IdSocialProfileRecord,
+        client: ClientRef<'_>,
         ro: RoMode,
-    ) -> RequestResult<Markup> {
-        let client = self.client(session.id()).await?;
-        let client_ref = client.client_ref()?;
-        let profile = self.get_social_profile(profile_id, &client_ref).await;
-        let following = client
-            .db()?
-            .get_followees(session.id())
-            .await
-            .iter()
-            .any(|(id, _)| id == &profile_id);
+    ) -> Markup {
+        let viewer = client.rostra_id();
+        let following = viewer != profile_id
+            && client
+                .db()
+                .get_followees(viewer)
+                .await
+                .iter()
+                .any(|(id, _)| id == &profile_id);
         let rendered_bio = if profile.bio.trim().is_empty() {
             None
         } else {
-            Some(self.render_bio(client_ref, &profile.bio).await)
+            Some(self.render_bio(client, &profile.bio).await)
         };
         let avatar = fragment::avatar(
             "m-profileSummary__userImage",
             self.avatar_url(profile_id, profile.event_id),
             &format!("{}'s avatar", profile.display_name),
         );
-        Ok(html! {
-            div id="profile-summary" ."m-profileSummary -profilePage" {
-                header ."m-profileSummary__header" {
-                    (fragment::timeline_back_link(true))
-                    (avatar)
-                    div ."m-profileSummary__identity" {
-                        h1 ."m-profileSummary__displayName" {
-                            (profile.display_name)
-                        }
-                        (fragment::button("m-profileSummary__copyButton", "")
-                            .button_type("button")
-                            .requires_js(true)
-                            .data_value(&profile_id.to_string())
-                            .onclick("copyIdToClipboard(event)")
-                            .aria_label("Copy RostraId")
-                            .title("Copy RostraId")
-                            .call())
-                        a ."m-profileSummary__feedLink" href=(profile_feed_url(profile_id))
-                            title="Atom feed" aria-label="Atom feed"
-                        {
-                            span ."o-mainBarTimeline__tabIcon -feed" aria-hidden="true" {}
-                        }
-                    }
-                    @if session.id() != profile_id {
+        html! {
+            div id="profile-summary" ."m-profileSummary__details" {
+                (avatar)
+                div ."m-profileSummary__content" {
+                    @if viewer != profile_id {
                         div ."m-profileSummary__buttons" {
                             @let label = if following { "Following..." } else { "Follow..." };
                             (fragment::ajax_button(
@@ -445,12 +451,11 @@ impl UiState {
                             }
                         }
                     }
-                }
-                @if let Some(bio) = rendered_bio {
-                    div ."m-profileSummary__bio" { (bio) }
+                    @if let Some(bio) = rendered_bio {
+                        div ."m-profileSummary__bio" { (bio) }
+                    }
                 }
             }
-
-        })
+        }
     }
 }
