@@ -345,7 +345,7 @@ pub async fn post_follow(
     Ok(Maud(html! {
         // Update the profile summary (for profile page)
         (state
-            .render_profile_summary(profile_id, &session, state.ro_mode(&session), true)
+            .render_profile_summary(profile_id, &session, state.ro_mode(&session))
             .await?)
 
         // Update the followee list (for settings/following page)
@@ -373,13 +373,12 @@ fn follow_form_selector(follow_type: &str, personas: &[String]) -> PersonasTagsS
 }
 
 impl UiState {
-    /// Render profile content and optionally its profile-page actions.
+    /// Render the profile page header and bio.
     pub async fn render_profile_summary(
         &self,
         profile_id: RostraId,
         session: &UserSession,
         ro: RoMode,
-        show_profile_actions: bool,
     ) -> RequestResult<Markup> {
         let client = self.client(session.id()).await?;
         let client_ref = client.client_ref()?;
@@ -401,58 +400,49 @@ impl UiState {
             &format!("{}'s avatar", profile.display_name),
         );
         Ok(html! {
-            div id="profile-summary" ."m-profileSummary" ."-profilePage"[show_profile_actions] {
-                @if show_profile_actions {
-                    header ."m-profileSummary__header" {
-                        (fragment::timeline_back_link(true))
-                        (avatar)
-                        div ."m-profileSummary__identity" {
-                            h1 ."m-profileSummary__displayName" {
-                                (profile.display_name)
-                            }
-                            (fragment::button("m-profileSummary__copyButton", "")
-                                .button_type("button")
-                                .requires_js(true)
-                                .data_value(&profile_id.to_string())
-                                .onclick("copyIdToClipboard(event)")
-                                .aria_label("Copy RostraId")
-                                .title("Copy RostraId")
-                                .call())
-                            a ."m-profileSummary__feedLink" href=(profile_feed_url(profile_id))
-                                title="Atom feed" aria-label="Atom feed"
-                            {
-                                span ."o-mainBarTimeline__tabIcon -feed" aria-hidden="true" {}
-                            }
+            div id="profile-summary" ."m-profileSummary -profilePage" {
+                header ."m-profileSummary__header" {
+                    (fragment::timeline_back_link(true))
+                    (avatar)
+                    div ."m-profileSummary__identity" {
+                        h1 ."m-profileSummary__displayName" {
+                            (profile.display_name)
                         }
-                        @if session.id() != profile_id {
-                            div ."m-profileSummary__buttons" {
-                                @let label = if following { "Following..." } else { "Follow..." };
-                                (fragment::ajax_button(
-                                    &profile_follow_url(profile_id),
-                                    "get",
-                                    "follow-dialog-content",
-                                    "m-profileSummary__followButton",
-                                    label,
-                                )
-                                .disabled(ro.to_disabled())
-                                .hidden_inputs(html! {
-                                    input type="hidden" name="following" value=(following);
-                                })
-                                .call())
-                                a ."m-profileSummary__messageButton u-button"
-                                    href=(super::messages::thread_url(profile_id))
-                                {
-                                    span ."m-profileSummary__messageButtonIcon u-buttonIcon" aria-hidden="true" {}
-                                    "Message"
-                                }
-                            }
+                        (fragment::button("m-profileSummary__copyButton", "")
+                            .button_type("button")
+                            .requires_js(true)
+                            .data_value(&profile_id.to_string())
+                            .onclick("copyIdToClipboard(event)")
+                            .aria_label("Copy RostraId")
+                            .title("Copy RostraId")
+                            .call())
+                        a ."m-profileSummary__feedLink" href=(profile_feed_url(profile_id))
+                            title="Atom feed" aria-label="Atom feed"
+                        {
+                            span ."o-mainBarTimeline__tabIcon -feed" aria-hidden="true" {}
                         }
                     }
-                } @else {
-                    (avatar)
-                    div ."m-profileSummary__content" {
-                        a ."m-profileSummary__displayName u-displayName" href=(profile_url(profile_id)) {
-                            (profile.display_name)
+                    @if session.id() != profile_id {
+                        div ."m-profileSummary__buttons" {
+                            @let label = if following { "Following..." } else { "Follow..." };
+                            (fragment::ajax_button(
+                                &profile_follow_url(profile_id),
+                                "get",
+                                "follow-dialog-content",
+                                "m-profileSummary__followButton",
+                                label,
+                            )
+                            .disabled(ro.to_disabled())
+                            .hidden_inputs(html! {
+                                input type="hidden" name="following" value=(following);
+                            })
+                            .call())
+                            a ."m-profileSummary__messageButton u-button"
+                                href=(super::messages::thread_url(profile_id))
+                            {
+                                span ."m-profileSummary__messageButtonIcon u-buttonIcon" aria-hidden="true" {}
+                                "Message"
+                            }
                         }
                     }
                 }

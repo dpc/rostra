@@ -40,11 +40,34 @@ async fn edit_post_previews_before_replacing_and_can_change_tags() {
     let target = format!("post-{post_id}-{post_id}");
     let draft = "\n*Changed post*\n\nA second paragraph.";
 
+    let focused_post = format!("#{target} .m-postView__main:not([data-href])");
+    let focal_flag = "input[type=hidden][name=focal_post][value=true]";
+    let response = driver.get(edit.strip_suffix("/edit").unwrap()).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let permalink = Html::parse_document(&response.text().await.unwrap());
+    element(&permalink, &format!("form[action='{edit}'] {focal_flag}"));
+
     let response = driver
-        .ajax_get(&format!("{edit}?post_thread_id={post_id}"))
+        .ajax_get(&format!(
+            "{edit}_cancel?post_thread_id={post_id}&focal_post=true"
+        ))
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    element(
+        &Html::parse_fragment(&response.text().await.unwrap()),
+        &focused_post,
+    );
+
+    let response = driver
+        .ajax_get(&format!("{edit}?post_thread_id={post_id}&focal_post=true"))
         .await;
     assert_eq!(response.status(), StatusCode::OK);
     let editor = Html::parse_fragment(&response.text().await.unwrap());
+    element(
+        &editor,
+        &format!("form[action='{edit}_cancel'] {focal_flag}"),
+    );
+    element(&editor, &format!("form[method=post] {focal_flag}"));
     let preview_url = element(&editor, "form.m-inlineReply__form[method=post]")
         .value()
         .attr("action")
@@ -58,6 +81,7 @@ async fn edit_post_previews_before_replacing_and_can_change_tags() {
         ("content", draft),
         ("post_thread_id", &post_id_string),
         ("post_target_id", &target),
+        ("focal_post", "true"),
     ];
     let response = driver
         .ajax_post_form(
@@ -67,6 +91,7 @@ async fn edit_post_previews_before_replacing_and_can_change_tags() {
         .await;
     assert_eq!(response.status(), StatusCode::OK);
     let preview = Html::parse_fragment(&response.text().await.unwrap());
+    element(&preview, &format!("form[action='{edit}'] {focal_flag}"));
     assert_eq!(
         element(&preview, "dialog#post-preview-dialog.-active strong")
             .text()
@@ -101,6 +126,7 @@ async fn edit_post_previews_before_replacing_and_can_change_tags() {
     assert_eq!(response.status(), StatusCode::OK);
     let editor = Html::parse_fragment(&response.text().await.unwrap());
     element(&editor, "#post-preview-dialog:not(.-active)");
+    element(&editor, &format!("form[method=post] {focal_flag}"));
     assert_eq!(
         element(&editor, "textarea[name=content]")
             .text()
@@ -130,6 +156,7 @@ async fn edit_post_previews_before_replacing_and_can_change_tags() {
     let updated_page = Html::parse_fragment(&response.text().await.unwrap());
     element(&updated_page, "#post-preview-dialog:not(.-active)");
     element(&updated_page, &format!("#{target} strong"));
+    element(&updated_page, &focused_post);
     let updated = client.db().get_social_post(post_id).await.unwrap();
     assert_ne!(updated.event_id, post_id);
     assert_eq!(updated.content.djot_content.as_deref(), Some(draft));

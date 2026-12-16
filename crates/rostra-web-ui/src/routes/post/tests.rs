@@ -39,6 +39,7 @@ fn post_editor_advertises_its_existing_ctrl_enter_shortcut() {
             "post-target",
             "Post content",
             &BTreeSet::new(),
+            false,
             None,
         )
         .into_string(),

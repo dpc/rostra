@@ -101,7 +101,7 @@ async fn profile_page_shows_one_heading_with_the_viewed_name_or_fallback() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn profile_summary_actions_are_only_rendered_on_profile_pages() {
+async fn timelines_omit_profile_actions_and_profile_pages_keep_them() {
     let server = TestServer::start().await;
     let driver = server.driver();
     let (viewer, _) = driver.login_new_identity().await;
@@ -703,20 +703,6 @@ async fn profile_and_post_json_ld_keep_hostile_profile_text_as_data() {
     let response = driver.get(&post_path).await;
     assert_eq!(response.status(), 200);
     let post_page = Html::parse_document(&response.text().await.unwrap());
-    assert!(
-        post_page
-            .select(&Selector::parse("#profile-summary a[href]").unwrap())
-            .next()
-            .is_some(),
-        "post pages must preserve the author profile link"
-    );
-    assert!(
-        post_page
-            .select(&Selector::parse(".m-profileSummary__buttons").unwrap())
-            .next()
-            .is_none(),
-        "post pages must omit profile actions"
-    );
     let post_json_ld = json_ld(&post_page);
     assert_eq!(post_json_ld["headline"], "Structured heading");
     assert_eq!(post_json_ld["author"]["name"], display_name);
@@ -1666,6 +1652,11 @@ async fn focused_post_page_does_not_link_the_focused_post() {
     };
 
     let focused_post = post_main(&focused_id);
+    let profile_url = format!("/profile/{author_short}");
+    let links = Selector::parse(&format!("header a[href='{profile_url}']")).unwrap();
+    assert_eq!(focused_post.select(&links).count(), 1);
+    let avatar = Selector::parse(&format!("a[href='{profile_url}'] > img")).unwrap();
+    assert_eq!(focused_post.select(&avatar).count(), 1);
     assert_eq!(
         focused_post.value().attr("data-href"),
         None,

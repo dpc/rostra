@@ -782,7 +782,7 @@ impl UiState {
                     div id="new-post-preview" ."o-mainBarTimeline__item -preview -empty" x-sync { }
                 }
                 @if let TimelineMode::Profile(profile_id) = mode {
-                    (self.render_profile_summary(profile_id, session, self.ro_mode(session), true).await?)
+                    (self.render_profile_summary(profile_id, session, self.ro_mode(session)).await?)
                 }
                 // DEBUG: notification counting info (enable with ROSTRA_DEBUG_NOTIFICATIONS=1)
                 (debug_info.render())

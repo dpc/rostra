@@ -517,7 +517,7 @@ img.u-userImage {
   scroll-margin-top: 3rem;
 }
 
-.o-compose, .o-mainBarTimeline > #profile-summary {
+.o-compose, .m-profileSummary.-profilePage > .m-profileSummary__header {
   padding: 0.75rem;
   background: var(--color-tab-inactive-bg);
   border-bottom: 1px solid var(--color-timeline-item-border);
@@ -866,6 +866,17 @@ body:not(.-keyboard-nav) .m-postView__body:has(.m-postView__main[data-href]):hov
   line-height: 1;
   display: inline-flex;
   align-items: center;
+}
+
+.m-postView__avatarLink {
+  display: flex;
+  flex: none;
+  border-radius: var(--border-radius-std);
+}
+
+.m-postView__avatarLink:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 2px;
 }
 
 .m-postView__personaDisplayName {
@@ -1667,11 +1678,15 @@ emoji-picker {
   overflow-wrap: anywhere;
 }
 
-.m-profileSummary.-profilePage .m-profileSummary__bio {
+.m-profileSummary.-profilePage {
+  gap: 0;
+}
+
+.m-profileSummary.-profilePage > .m-profileSummary__bio {
   min-width: 0;
-  padding: 0.25rem 0 0;
+  padding: 1rem 1.25rem;
   border: 0;
-  background-color: transparent;
+  border-bottom: 1px solid var(--color-timeline-item-border);
   font-size: 0.9375rem;
   line-height: 1.45;
 }
@@ -1698,8 +1713,7 @@ emoji-picker {
   margin-bottom: 0;
 }
 
-.m-profileSummary__bio ul,
-.m-profileSummary__bio ol {
+.m-profileSummary__bio :is(ul, ol) {
   padding-left: 1.5em;
 }
 

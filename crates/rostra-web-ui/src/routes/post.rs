@@ -96,6 +96,9 @@ pub struct SinglePostQuery {
 pub struct EditPostQuery {
     post_thread_id: ShortEventId,
     post_target_id: Option<String>,
+    /// Whether the editor occupies the focal post on its permalink.
+    #[serde(default)]
+    focal_post: bool,
 }
 
 /// Draft and display context carried between the editor and preview.
@@ -107,6 +110,9 @@ pub struct EditPostInput {
     post_thread_id: ShortEventId,
     /// DOM slot for the edited post or comment.
     post_target_id: String,
+    /// Whether the editor occupies the focal post on its permalink.
+    #[serde(default)]
+    focal_post: bool,
     /// Currently selected persona tags.
     #[serde(default)]
     persona_tags: Vec<String>,
@@ -490,7 +496,7 @@ pub async fn get_single_post(
                                 parent_post.as_ref(),
                             ))
                     )
-                    .link_to_post(false)
+                    .focal_post(true)
                     .timestamp(post_record.ts)
                     .ro(ro)
                     .call().await?)
@@ -521,7 +527,6 @@ pub async fn get_single_post(
         let main_content = html! {
             div ."o-mainBarTimeline" {
                 (crate::UiState::render_page_tab_bar("Post"))
-                (state.render_profile_summary(author, &session, ro, false).await?)
                 (body)
             }
         };
@@ -1082,6 +1087,7 @@ fn render_post_error_id(post_target_id: &str, message: &str) -> Markup {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_inline_edit_post_form(
     author_id: RostraId,
     event_id: ShortEventId,
@@ -1089,6 +1095,7 @@ fn render_inline_edit_post_form(
     post_target_id: &str,
     content: &str,
     persona_tags: &BTreeSet<PersonaTag>,
+    focal_post: bool,
     error: Option<&str>,
 ) -> Markup {
     let textarea_id = format!("edit-post-content-{post_thread_id}-{event_id}");
@@ -1112,6 +1119,9 @@ fn render_inline_edit_post_form(
                 {
                     input type="hidden" name="post_thread_id" value=(post_thread_id) {}
                     input type="hidden" name="post_target_id" value=(post_target_id) {}
+                    @if focal_post {
+                        input type="hidden" name="focal_post" value="true" {}
+                    }
                     @for tag in persona_tags {
                         input type="hidden" name="persona_tags" value=(tag.as_str()) {}
                     }
@@ -1157,6 +1167,9 @@ fn render_inline_edit_post_form(
                 {
                     input type="hidden" name="post_thread_id" value=(post_thread_id) {}
                     input type="hidden" name="post_target_id" value=(post_target_id) {}
+                    @if focal_post {
+                        input type="hidden" name="focal_post" value="true" {}
+                    }
                 }
             }
         }
@@ -1250,6 +1263,7 @@ pub async fn get_edit_post(
         &post_target_id,
         content,
         &post_record.content.persona_tags(),
+        query.focal_post,
         None,
     );
 
@@ -1317,6 +1331,7 @@ pub async fn get_edit_post_cancel(
             .reply_count(post_record.reply_count)
             .timestamp(post_record.ts)
             .post_target_id(post_target_id)
+            .focal_post(query.focal_post)
             .ro(state.ro_mode(&session))
             .call()
             .await?,
@@ -1433,6 +1448,9 @@ async fn render_edit_preview(
             input type="hidden" name="content" value=(form.content) {}
             input type="hidden" name="post_thread_id" value=(form.post_thread_id) {}
             input type="hidden" name="post_target_id" value=(form.post_target_id) {}
+            @if form.focal_post {
+                input type="hidden" name="focal_post" value="true" {}
+            }
             div ."o-previewDialog__actionContainer" {
                 @if !post_record.content.news {
                     div ."o-previewDialog__personaContainer" {
@@ -1498,6 +1516,7 @@ pub async fn post_edit_post(
             &form.post_target_id,
             &form.content,
             &persona_tags,
+            form.focal_post,
             (blank && !form.back).then_some("Post content cannot be empty"),
         );
         if !is_ajax {
@@ -1589,6 +1608,7 @@ pub async fn post_edit_post(
             .reply_count(post_record.reply_count)
             .timestamp(rostra_core::Timestamp::now())
             .post_target_id(form.post_target_id.clone())
+            .focal_post(form.focal_post)
             .ro(state.ro_mode(&session))
             .call()
             .await?)
@@ -1840,7 +1860,7 @@ impl UiState {
         reply_count: Option<u64>,
         timestamp: Option<Timestamp>,
         extra_buttons: Option<Markup>,
-        link_to_post: Option<bool>,
+        #[builder(default)] focal_post: bool,
         ro: RoMode,
     ) -> RequestResult<Markup> {
         // Use post_thread_id if provided, otherwise default to event_id
@@ -1864,7 +1884,7 @@ impl UiState {
             .maybe_reply_count(reply_count)
             .maybe_timestamp(timestamp)
             .maybe_extra_buttons(extra_buttons)
-            .maybe_link_to_post(link_to_post)
+            .focal_post(focal_post)
             .ro(ro)
             .call()
             .await?;
@@ -1923,7 +1943,7 @@ impl UiState {
         timestamp: Option<Timestamp>,
         extra_buttons: Option<Markup>,
         post_target_id: Option<String>,
-        link_to_post: Option<bool>,
+        #[builder(default)] focal_post: bool,
         ro: RoMode,
     ) -> RequestResult<Markup> {
         let post_state = if content.is_none() {
@@ -1977,6 +1997,10 @@ impl UiState {
         } else {
             author.to_short().to_string()
         };
+        let timestamp = post_state
+            .as_ref()
+            .map(|state| state.timestamp)
+            .or(timestamp);
         let unavailable = if post_content_rendered.is_none() {
             if let Some(state) = post_state.as_ref() {
                 Some(UnavailablePostContent::from_availability(Some(
@@ -1997,7 +2021,7 @@ impl UiState {
                 .map(|(ctx, id)| post_html_id(ctx, id))
         });
 
-        let clickable_post_url = if link_to_post.unwrap_or(true) {
+        let clickable_post_url = if !focal_post {
             event_id.map(|event_id| post_url(author, event_id))
         } else {
             None
@@ -2009,14 +2033,21 @@ impl UiState {
                 "@auxclick"=[clickable_post_url.as_ref().map(|_| "navigatePost($event)")]
             {
                 div ."m-postView__topRow" {
-                    (fragment::avatar("m-postView__userImage", self.avatar_url(author, user_profile.as_ref().map(|p| p.event_id).unwrap_or(ShortEventId::ZERO)), &format!("{display_name}'s avatar")))
+                    @let avatar_url = self.avatar_url(author, user_profile.as_ref().map(|p| p.event_id).unwrap_or(ShortEventId::ZERO));
+                    @if focal_post {
+                        a ."m-postView__avatarLink" href=(profile_url(author)) aria-label=(format!("{display_name}'s profile")) {
+                            (fragment::avatar("m-postView__userImage", avatar_url, ""))
+                        }
+                    } @else {
+                        (fragment::avatar("m-postView__userImage", avatar_url, &format!("{display_name}'s avatar")))
+                    }
 
                     div ."m-postView__contentSide" {
 
                         header ."m-postView__header" {
                             span ."m-postView__userHandle" {
                                 (self.render_user_handle(event_id, author, user_profile.as_ref()))
-                                @if let Some(ts) = post_state.as_ref().map(|state| state.timestamp).or(timestamp) {
+                                @if let Some(ts) = timestamp {
                                     time ."m-postView__timestamp" datetime=(format_timestamp_iso(ts)) {
                                         (format_timestamp(ts))
                                     }
@@ -2065,6 +2096,9 @@ impl UiState {
                                             .hidden_inputs(html! {
                                                 input type="hidden" name="post_thread_id" value=(ctx) {}
                                                 input type="hidden" name="post_target_id" value=(post_target) {}
+                                                @if focal_post {
+                                                    input type="hidden" name="focal_post" value="true" {}
+                                                }
                                             })
                                             .call())
                                         }
