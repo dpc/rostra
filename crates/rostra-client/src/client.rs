@@ -692,7 +692,7 @@ impl Client {
         public_mode: bool,
     ) -> InitResult<iroh::Endpoint> {
         use iroh::endpoint::{QuicTransportConfig, VarInt, presets};
-        use iroh::{Endpoint, SecretKey};
+        use iroh::{Endpoint, RelayProtocolVersion, SecretKey};
         let secret_key = iroh_secret.into().unwrap_or_else(SecretKey::generate);
 
         // Use the n0 preset for relay transport and Pkarr/DNS address lookup.
@@ -706,6 +706,8 @@ impl Client {
         let mut builder = Endpoint::builder(presets::N0)
             .secret_key(secret_key)
             .alpns(vec![ROSTRA_P2P_V0_ALPN.to_vec()])
+            // GHSA-6c8f-xpqm-ff3v: only v3 and later bind relay authentication to the relay.
+            .min_relay_protocol_version(RelayProtocolVersion::V3)
             .transport_config(transport);
 
         // By default, use relay-only mode for privacy (no direct IP
