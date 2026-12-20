@@ -2069,11 +2069,11 @@ impl UiState {
                         details ."m-postView__actionMenu" {
                             summary ."m-postView__actionMenuTrigger" { "\u{22EE}" }
                             div ."m-postView__actionMenuDropdown" {
-                                a ."m-postView__actionMenuItem" ."m-postView__actionMenuItem--withIcon" href=(url) {
+                                a ."m-postView__actionMenuItem" href=(url) {
                                     span ."u-buttonIcon" ."m-postView__openLinkIcon" aria-hidden="true" {}
                                     "Open..."
                                 }
-                                button ."m-postView__actionMenuItem" ."m-postView__actionMenuItem--withIcon" ."u-button" type="button" x-cloak
+                                button ."m-postView__actionMenuItem" ."u-button" type="button" x-cloak
                                     data-href=(url) "@click"="copyPostLink($event)" {
                                     span ."u-buttonIcon" ."m-postView__copyLinkIcon" aria-hidden="true" {}
                                     "Copy link..."
@@ -2082,7 +2082,7 @@ impl UiState {
                                     @if let Some(ctx) = post_thread_id {
                                         @let post_target = post_target_id.as_deref().unwrap_or("");
                                         @if ro.is_ro() {
-                                            (fragment::button("m-postView__actionMenuItem", "Edit... (ro-mode)")
+                                            (fragment::button("m-postView__editMenuItem", "Edit... (ro-mode)")
                                                 .disabled(true)
                                                 .call())
                                         } @else {
@@ -2090,7 +2090,7 @@ impl UiState {
                                                 &post_edit_url(author, event_id),
                                                 "get",
                                                 post_target,
-                                                "m-postView__actionMenuItem",
+                                                "m-postView__editMenuItem",
                                                 "Edit...",
                                             )
                                             .hidden_inputs(html! {

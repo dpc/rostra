@@ -1446,19 +1446,15 @@ emoji-picker {
 }
 
 .m-postView__actionMenuItem {
-  display: block;
   padding: 0.5rem 0.75rem;
   color: var(--color-text-default);
   text-decoration: none;
   white-space: nowrap;
+  background-image: none;
 }
 
 .m-postView__actionMenuItem:hover {
   background: var(--color-button-bg-hover);
-}
-
-.m-postView__actionMenuItem {
-  background-image: none;
 }
 
 /* Style forms inside dropdown to not add extra space */
@@ -1468,7 +1464,6 @@ emoji-picker {
 
 /* Override u-button styling when used as menu item */
 .m-postView__actionMenuDropdown .u-button {
-  display: block;
   min-width: unset;
   max-width: unset;
   width: 100%;
@@ -1478,27 +1473,21 @@ emoji-picker {
   background: none;
   border: none;
   border-radius: 0;
-  line-height: 1.4;
 }
 
 .m-postView__actionMenuDropdown .u-button:hover {
   background: var(--color-button-bg-hover);
 }
 
-/* Hide icon in menu items */
-.m-postView__actionMenuDropdown .u-buttonIcon {
-  display: none;
-}
-
-.m-postView__actionMenuDropdown .m-postView__actionMenuItem--withIcon {
+.m-postView__actionMenuDropdown :is(.m-postView__actionMenuItem, .u-button) {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   line-height: 1.4;
+  white-space: nowrap;
 }
 
-.m-postView__actionMenuItem--withIcon .u-buttonIcon {
-  display: inline-block;
+.m-postView__actionMenuDropdown .u-buttonIcon {
   flex: 0 0 1rem;
 }
 
@@ -1508,6 +1497,14 @@ emoji-picker {
 
 .m-postView__copyLinkIcon {
   background: url('/assets/icons/copy.svg') center/contain no-repeat;
+}
+
+.m-postView__editMenuItemIcon {
+  background: url('/assets/icons/pencil.svg') center/contain no-repeat;
+}
+
+.m-postView__deleteMenuItemIcon {
+  background: url('/assets/icons/trash-can.svg') center/contain no-repeat;
 }
 
 .m-postView__actionMenuItem.-active .m-postView__copyLinkIcon {
