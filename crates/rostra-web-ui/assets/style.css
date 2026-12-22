@@ -2007,10 +2007,6 @@ emoji-picker {
   border-top: 1px solid var(--color-timeline-item-border);
 }
 
-.o-mainBarTimeline__tabs:has(> span.-active) {
-  background-color: var(--color-timeline-bg);
-}
-
 .o-mainBarTimeline__tabs > .m-profileSummary__copyButton.-active {
   background-color: var(--color-timeline-bg);
 }
