@@ -2007,6 +2007,14 @@ emoji-picker {
   border-top: 1px solid var(--color-timeline-item-border);
 }
 
+.o-mainBarTimeline__tabs:has(> span.-active) {
+  background-color: var(--color-timeline-bg);
+}
+
+.o-mainBarTimeline__tabs > .m-profileSummary__copyButton.-active {
+  background-color: var(--color-timeline-bg);
+}
+
 .o-mainBarTimeline__tabs>* {
   display: inline-flex;
   flex: 1 1 auto;
@@ -2020,10 +2028,6 @@ emoji-picker {
   min-width: 0;
   text-align: center;
   white-space: nowrap;
-}
-
-.o-mainBarTimeline__tabs>*.-active {
-  background-color: var(--color-timeline-bg);
 }
 
 .o-mainBarTimeline__tabs>.o-mainBarTimeline__back {
