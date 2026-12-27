@@ -151,6 +151,7 @@ async fn test_store_event() -> BoxedErrorResult<()> {
                 info!(event_id = %event.event_id, "Inserting");
                 Database::insert_event_tx(
                     event,
+                    true,
                     &mut ids_full_tbl,
                     &mut events_table,
                     &mut events_missing_table,
@@ -281,6 +282,7 @@ async fn test_store_deleted_event() -> BoxedErrorResult<()> {
             for _ in 0..2 {
                 Database::insert_event_tx(
                     event,
+                    true,
                     &mut ids_full_tbl,
                     &mut events_table,
                     &mut events_missing_table,
@@ -557,6 +559,7 @@ async fn test_event_arrives_before_content() -> BoxedErrorResult<()> {
         // Step 1: Insert event - content not in store yet
         Database::insert_event_tx(
             event,
+            true,
             &mut ids_full_tbl,
             &mut events_table,
             &mut events_missing_table,
@@ -661,6 +664,7 @@ async fn test_content_exists_when_event_arrives() -> BoxedErrorResult<()> {
         // Step 2: Insert event - content already exists
         Database::insert_event_tx(
             event,
+            true,
             &mut ids_full_tbl,
             &mut events_table,
             &mut events_missing_table,
@@ -759,6 +763,7 @@ async fn test_multiple_events_share_content() -> BoxedErrorResult<()> {
         // Step 1: Event A arrives - no content in store
         Database::insert_event_tx(
             event_a,
+            true,
             &mut ids_full_tbl,
             &mut events_table,
             &mut events_missing_table,
@@ -802,6 +807,7 @@ async fn test_multiple_events_share_content() -> BoxedErrorResult<()> {
         // Step 3: Event B arrives - content already exists (and content_len=0)
         Database::insert_event_tx(
             event_b,
+            true,
             &mut ids_full_tbl,
             &mut events_table,
             &mut events_missing_table,
@@ -880,6 +886,7 @@ async fn test_multiple_events_waiting_for_content() -> BoxedErrorResult<()> {
         // Step 1: Both events arrive - no content in store
         Database::insert_event_tx(
             event_a,
+            true,
             &mut ids_full_tbl,
             &mut events_table,
             &mut events_missing_table,
@@ -893,6 +900,7 @@ async fn test_multiple_events_waiting_for_content() -> BoxedErrorResult<()> {
         )?;
         Database::insert_event_tx(
             event_b,
+            true,
             &mut ids_full_tbl,
             &mut events_table,
             &mut events_missing_table,
@@ -1062,6 +1070,7 @@ async fn test_delete_event_arrives_before_target() -> BoxedErrorResult<()> {
         // Insert delete event B (targeting missing A)
         Database::insert_event_tx(
             event_b,
+            true,
             &mut ids_full_tbl,
             &mut events_table,
             &mut events_missing_table,
@@ -1091,6 +1100,7 @@ async fn test_delete_event_arrives_before_target() -> BoxedErrorResult<()> {
         // Insert non-delete event C (with parent_aux = missing D)
         Database::insert_event_tx(
             event_c,
+            true,
             &mut ids_full_tbl,
             &mut events_table,
             &mut events_missing_table,
@@ -2051,6 +2061,7 @@ async fn test_data_usage_new_event_metadata() -> BoxedErrorResult<()> {
         // Insert first event
         Database::insert_event_tx(
             event_a,
+            true,
             &mut ids_full_tbl,
             &mut events_table,
             &mut events_missing_table,
@@ -2072,6 +2083,7 @@ async fn test_data_usage_new_event_metadata() -> BoxedErrorResult<()> {
         // Insert second event
         Database::insert_event_tx(
             event_b,
+            true,
             &mut ids_full_tbl,
             &mut events_table,
             &mut events_missing_table,
@@ -2748,6 +2760,7 @@ async fn test_follow_unfollow_refollow_flow() -> BoxedErrorResult<()> {
         // Insert the event (content not in store yet)
         Database::insert_event_tx(
             follow_event_1,
+            true,
             &mut ids_full_tbl,
             &mut events_table,
             &mut events_missing_table,
@@ -2814,6 +2827,7 @@ async fn test_follow_unfollow_refollow_flow() -> BoxedErrorResult<()> {
 
         Database::insert_event_tx(
             unfollow_event,
+            true,
             &mut ids_full_tbl,
             &mut events_table,
             &mut events_missing_table,
@@ -2887,6 +2901,7 @@ async fn test_follow_unfollow_refollow_flow() -> BoxedErrorResult<()> {
 
         Database::insert_event_tx(
             refollow_event,
+            true,
             &mut ids_full_tbl,
             &mut events_table,
             &mut events_missing_table,

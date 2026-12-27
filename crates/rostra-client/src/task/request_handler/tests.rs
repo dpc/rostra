@@ -2,7 +2,11 @@ use std::time::Duration;
 
 use iroh::endpoint::{RecvStream, SendStream, presets};
 use rostra_client_db::Database;
-use rostra_core::event::{Event, EventContentRaw, EventKind, VerifiedEvent, VerifiedEventContent};
+use rostra_core::event::content_kind::Shoutbox;
+use rostra_core::event::{
+    Event, EventContentRaw, EventExt as _, EventKind, PersonasTagsSelector, VerifiedEvent,
+    VerifiedEventContent,
+};
 use rostra_core::id::{RostraIdSecretKey, ToShort as _};
 use rostra_p2p::Connection;
 use rostra_p2p::connection::{FeedEventRequest, FeedEventResponse};
@@ -128,6 +132,85 @@ async fn read_return_code(recv: &mut RecvStream) -> u8 {
     let mut code = [0];
     recv.read_exact(&mut code).await.expect("read return code");
     code[0]
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn private_push_stops_after_header_for_followed_author_but_not_for_self() {
+    let (secret, server, server_endpoint, caller_endpoint, raw_connection) =
+        request_handler_fixture().await;
+    let other = RostraIdSecretKey::from_bytes([74; 32]);
+    server
+        .follow(
+            secret,
+            other.id(),
+            PersonasTagsSelector::Except {
+                ids: Default::default(),
+            },
+        )
+        .await
+        .unwrap();
+
+    let content = EventContentRaw::new(vec![1, 2, 3]);
+    let foreign = Event::builder_raw_content()
+        .author(other.id())
+        .kind(EventKind::RAW)
+        .private(true)
+        .content(&content)
+        .build()
+        .signed_by(other);
+    let (mut send, mut recv) = raw_connection.open_bi().await.unwrap();
+    write_feed_event_header(&mut send, &FeedEventRequest(foreign)).await;
+    assert_eq!(
+        read_return_code(&mut recv).await,
+        FeedEventResponse::RETURN_CODE_ALREADY_HAVE
+    );
+    let foreign_id = foreign.compute_short_id();
+    assert!(server.db().get_event(foreign_id).await.is_some());
+    assert!(server.db().get_event_content(foreign_id).await.is_none());
+    assert!(server.db().peek_next_missing_content().await.is_none());
+
+    let own = Event::builder_raw_content()
+        .author(secret.id())
+        .kind(EventKind::RAW)
+        .private(true)
+        .content(&content)
+        .build()
+        .signed_by(secret);
+    Connection::from(raw_connection)
+        .feed_event(own, content)
+        .await
+        .expect("private push from another device for the same identity");
+    assert!(
+        server
+            .db()
+            .get_event_content(own.compute_short_id())
+            .await
+            .is_some()
+    );
+
+    let published = server
+        .publish_event(
+            secret,
+            Shoutbox {
+                djot_content: "only for me".into(),
+            },
+        )
+        .private(true)
+        .call()
+        .await
+        .expect("publish an event with the private hint");
+    assert!(published.is_private());
+    assert!(
+        server
+            .db()
+            .get_event_content(published.event_id)
+            .await
+            .is_some()
+    );
+
+    server.begin_shutdown().unwrap().join().await.unwrap();
+    server_endpoint.close().await;
+    caller_endpoint.close().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

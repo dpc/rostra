@@ -28,6 +28,7 @@ impl Event {
         kind: impl Into<EventKind>,
         delete: Option<ShortEventId>,
         singleton_aux_key: Option<EventAuxKey>,
+        #[builder(default)] private: bool,
         parent_prev: Option<ShortEventId>,
         parent_aux: Option<ShortEventId>,
         timestamp: Option<time::OffsetDateTime>,
@@ -47,8 +48,15 @@ impl Event {
 
         Self {
             version: 0,
-            flags: if replace.is_some() { 1 } else { 0 }
-                | if singleton_aux_key.is_some() { 2 } else { 0 },
+            flags: if replace.is_some() {
+                Self::DELETE_PARENT_AUX_CONTENT_FLAG
+            } else {
+                0
+            } | if singleton_aux_key.is_some() {
+                Self::SINGLETON_FLAG
+            } else {
+                0
+            } | if private { Self::PRIVATE_FLAG } else { 0 },
             kind: kind.into(),
             content_len: content
                 .as_ref()
@@ -84,6 +92,7 @@ impl Event {
     pub fn new<C>(
         #[builder(start_fn)] content: &C,
         author: RostraId,
+        #[builder(default)] private: bool,
         delete: Option<ShortEventId>,
         parent_prev: Option<ShortEventId>,
         parent_aux: Option<ShortEventId>,
@@ -100,6 +109,7 @@ impl Event {
                 C::KIND,
                 delete,
                 content.singleton_key_aux(),
+                private,
                 parent_prev,
                 parent_aux,
                 timestamp,

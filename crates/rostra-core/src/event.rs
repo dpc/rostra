@@ -82,6 +82,11 @@ pub trait EventExt {
     fn is_singleton(&self) -> bool {
         self.event().is_singleton()
     }
+
+    /// Whether the author asks other identities not to fetch the payload.
+    fn is_private(&self) -> bool {
+        self.event().is_private()
+    }
 }
 
 /// An event (header), as encoded on the wire
@@ -126,6 +131,10 @@ pub struct Event {
     /// Bit `1` - singleton - only the event with the maximum
     /// `(event.timestamp, ShortEventId)` for a given `(kind, key)` matters, and
     /// previous ones can be considered deleted.
+    ///
+    /// Bit `2` - private - other identities should not fetch the payload.
+    /// The header remains part of the graph and the author's devices may fetch
+    /// the payload. This is a replication hint, not access control.
     ///
     /// All other bits MUST be 0 when producing headers, but might
     /// gain meaning in the future, so should still be accepted and
@@ -209,6 +218,8 @@ pub struct Event {
 impl Event {
     pub const DELETE_PARENT_AUX_CONTENT_FLAG: u8 = 1;
     pub const SINGLETON_FLAG: u8 = 2;
+    /// Ask other identities not to fetch the payload.
+    pub const PRIVATE_FLAG: u8 = 4;
 
     pub fn is_delete_parent_aux_content_set(&self) -> bool {
         self.flags & Self::DELETE_PARENT_AUX_CONTENT_FLAG != 0
@@ -216,6 +227,11 @@ impl Event {
 
     pub fn is_singleton(&self) -> bool {
         self.flags & Self::SINGLETON_FLAG != 0
+    }
+
+    /// Whether the author asks other identities not to fetch the payload.
+    pub fn is_private(&self) -> bool {
+        self.flags & Self::PRIVATE_FLAG != 0
     }
 }
 

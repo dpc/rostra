@@ -336,6 +336,113 @@ async fn build_recorded_client_with_account(
 }
 
 #[test_log::test(tokio::test(flavor = "multi_thread"))]
+async fn sync_reuses_local_private_payloads_but_downloads_them_only_for_the_author()
+-> BoxedErrorResult<()> {
+    use rostra_core::event::content_kind::SocialPost;
+
+    let author = RostraIdSecretKey::generate();
+    let (parent, parent_content) = build_test_event_with_text(author, None, "public parent");
+    let parent_id = parent.event_id.to_short();
+    let post = SocialPost::new("author-only head".into(), None, Default::default());
+    let (head, raw) = Event::builder(&post)
+        .author(author.id())
+        .parent_prev(parent_id)
+        .private(true)
+        .build()?;
+    let head = VerifiedEvent::verify_received_as_is(head.signed_by(author))?;
+    let head_id = head.event_id.to_short();
+    let head_content = VerifiedEventContent::verify(head, raw)?;
+
+    let shared_raw = parent_content
+        .content
+        .clone()
+        .expect("public parent payload");
+    let shared = Event::builder_raw_content()
+        .author(author.id())
+        .kind(EventKind::SOCIAL_POST)
+        .parent_prev(head_id)
+        .private(true)
+        .content(&shared_raw)
+        .build();
+    let shared = VerifiedEvent::verify_received_as_is(shared.signed_by(author))?;
+    let shared_id = shared.event_id.to_short();
+    let shared_content = VerifiedEventContent::verify(shared, shared_raw)?;
+
+    let lookup = iroh::address_lookup::memory::MemoryLookup::new();
+    let peer = RecordedPeer::start(
+        lookup.clone(),
+        [parent_content, head_content, shared_content],
+    )
+    .await;
+    let follower = build_recorded_client(
+        RostraIdSecretKey::generate().id(),
+        lookup.clone(),
+        author.id(),
+        peer.endpoint_id,
+    )
+    .await;
+    assert!(
+        follower
+            .sync_event_from_peers(author.id(), head_id, &[author.id()])
+            .await?
+    );
+    assert!(
+        follower
+            .db()
+            .get_event(head_id)
+            .await
+            .unwrap()
+            .signed
+            .is_private()
+    );
+    assert!(follower.db().get_event_content(parent_id).await.is_some());
+    assert!(follower.db().get_event_content(head_id).await.is_none());
+    assert!(follower.db().peek_next_missing_content().await.is_none());
+    assert!(
+        !follower
+            .fetch_event_content(author.id(), head_id, &mut BTreeMap::new())
+            .await?
+    );
+    assert!(
+        follower
+            .sync_event_from_peers(author.id(), shared_id, &[author.id()])
+            .await?
+    );
+    assert_eq!(
+        follower
+            .db()
+            .get_event_content_availability(shared_id)
+            .await,
+        Some(rostra_client_db::EventContentAvailability::Available),
+        "a private event can materialize when its payload is already local"
+    );
+    assert_eq!(peer.requests.contents(), vec![parent_id]);
+
+    let own_device =
+        build_recorded_client(author.id(), lookup, author.id(), peer.endpoint_id).await;
+    own_device.db().try_process_event(&head).await?;
+    assert_eq!(
+        own_device
+            .db()
+            .peek_next_missing_content()
+            .await
+            .unwrap()
+            .event_id,
+        head_id,
+    );
+    assert!(
+        own_device
+            .sync_event_from_peers(author.id(), head_id, &[author.id()])
+            .await?
+    );
+    assert!(own_device.db().get_event_content(head_id).await.is_some());
+    assert!(own_device.db().peek_next_missing_content().await.is_none());
+    assert!(peer.requests.contents().contains(&head_id));
+
+    Ok(())
+}
+
+#[test_log::test(tokio::test(flavor = "multi_thread"))]
 async fn test_download_events_from_child() -> BoxedErrorResult<()> {
     let secret_a = RostraIdSecretKey::generate();
     let id_a = secret_a.id();

@@ -81,8 +81,8 @@ impl Database {
     ///
     /// Transactionally removes inconsistent entries from the front of
     /// `events_content_missing`, then returns the first entry whose timestamp
-    /// matches the event's current `Missing` state. Returns `None` if no valid
-    /// entry remains.
+    /// matches the event's current `Missing` state and payload fetch policy.
+    /// Returns `None` if no valid entry remains.
     pub async fn peek_next_missing_content(&self) -> Option<NextMissingContent> {
         self.write_with(|tx| {
             let events_table = tx.open_table(&events::TABLE)?;
@@ -130,6 +130,11 @@ impl Database {
                     events_content_missing_table.remove(&(scheduled_time, event_id))?;
                     continue;
                 };
+
+                if !self.should_fetch_payload(&event.signed) {
+                    events_content_missing_table.remove(&(scheduled_time, event_id))?;
+                    continue;
+                }
 
                 return Ok(Some(NextMissingContent {
                     scheduled_time,
@@ -242,6 +247,7 @@ impl Database {
         Vec<(RostraId, ShortEventId)>,
         Option<(Timestamp, ShortEventId)>,
     ) {
+        let self_id = self.self_id;
         self.read_with(|tx| {
             let events_table = tx.open_table(&events::TABLE)?;
             let events_content_missing_table =
@@ -274,7 +280,9 @@ impl Database {
                         return Ok(None);
                     };
 
-                    Ok(Some((event.signed.author(), event_id)))
+                    let author = event.signed.author();
+                    Ok((!event.signed.is_private() || author == self_id)
+                        .then_some((author, event_id)))
                 },
             )
         })

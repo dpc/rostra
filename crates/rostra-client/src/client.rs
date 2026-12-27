@@ -947,7 +947,8 @@ impl Client {
     ///
     /// The caller-owned cache avoids repeating follower lookups while fetching
     /// a batch of related events. The method returns `true` when content
-    /// was found and stored.
+    /// was found and stored. Private payloads from other authors are not
+    /// fetched.
     pub async fn fetch_event_content(
         &self,
         author_id: RostraId,
@@ -1056,6 +1057,10 @@ impl Client {
 
     /// Signs and stores one local event.
     ///
+    /// Set the builder's `private` option to ask other identities not to
+    /// download its payload. The event remains discoverable and the option
+    /// does not restrict access to the payload.
+    ///
     /// Valid Follow payloads (including legacy Unfollow kind) serialize per
     /// full followee identity. They wait for wall time to exceed the retained
     /// follow/unfollow timestamp, including across restart. Queue and clock
@@ -1078,12 +1083,19 @@ impl Client {
         #[builder(start_fn)] id_secret: impl EventSigner,
         #[builder(start_fn)] content: C,
         replace: Option<ShortEventId>,
+        #[builder(default)] private: bool,
     ) -> PostResult<VerifiedEvent>
     where
         C: content_kind::EventContentKind,
     {
-        self.publish_event_with_clock(id_secret, content, replace, &follow_ordering::WallClock)
-            .await
+        self.publish_event_with_clock(
+            id_secret,
+            content,
+            replace,
+            private,
+            &follow_ordering::WallClock,
+        )
+        .await
     }
 
     async fn publish_event_with_clock<C>(
@@ -1091,6 +1103,7 @@ impl Client {
         id_secret: impl EventSigner,
         content: C,
         replace: Option<ShortEventId>,
+        private: bool,
         clock: &impl follow_ordering::FollowClock,
     ) -> PostResult<VerifiedEvent>
     where
@@ -1131,6 +1144,7 @@ impl Client {
         let mut event = Event::builder_raw_content()
             .author(self.id)
             .kind(C::KIND)
+            .private(private)
             .maybe_singleton_aux_key(content.singleton_key_aux())
             .maybe_parent_prev(current_head)
             .maybe_parent_aux(aux_event)

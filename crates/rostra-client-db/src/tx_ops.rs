@@ -202,6 +202,7 @@ impl Database {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn insert_event_tx(
         event: VerifiedEvent,
+        schedule_payload: bool,
         ids_full_t: &mut ids_full::Table,
         events_table: &mut events::Table,
         events_missing_table: &mut events_missing::Table,
@@ -398,7 +399,7 @@ impl Database {
                     },
                 )?;
 
-                if content_store_table.get(&content_hash)?.is_none() {
+                if schedule_payload && content_store_table.get(&content_hash)?.is_none() {
                     events_content_missing_table.insert(&(Timestamp::ZERO, event_id), &())?;
                 }
             } else {

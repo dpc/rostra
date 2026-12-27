@@ -1,5 +1,7 @@
 use ed25519_dalek::{Signer as _, SigningKey};
-use rostra_core::event::{EventContentKind, EventKind, EventSignature, IrohNodeId, content_kind};
+use rostra_core::event::{
+    Event, EventContentKind, EventKind, EventSignature, IrohNodeId, content_kind,
+};
 use rostra_core::id::{RostraId, RostraIdSecretKey};
 use zeroize::Zeroizing;
 
@@ -98,13 +100,15 @@ impl BrowserIdentity {
     /// Validate and sign borrowed encoded content without copying its owner.
     pub fn sign_event(
         &self,
-        event: rostra_core::event::Event,
+        event: Event,
         content: &rostra_core::event::EventContentUnsized,
         now_seconds: u64,
     ) -> Result<EventSignature, String> {
+        let supported_flags =
+            Event::DELETE_PARENT_AUX_CONTENT_FLAG | Event::SINGLETON_FLAG | Event::PRIVATE_FLAG;
         if event.author != self.id()
             || event.version != 0
-            || event.flags & !3 != 0
+            || event.flags & !supported_flags != 0
             || u32::from(event.content_len) as usize != content.as_ref().len()
             || content.as_ref().len() > crate::protocol::MAX_EVENT_CONTENT_BYTES
             || event.timestamp.as_u64().abs_diff(now_seconds) > 300

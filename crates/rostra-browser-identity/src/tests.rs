@@ -126,6 +126,19 @@ fn recovery_and_public_signatures_preserve_existing_identity() {
     event.verify_signature(signature).unwrap();
 
     let mut changed = event;
+    changed.flags |= Event::PRIVATE_FLAG;
+    let signature = browser
+        .sign_event(changed, &content, 1_700_000_000)
+        .expect("the replication hint does not change the signing intent");
+    changed.verify_signature(signature).unwrap();
+    changed.flags |= 1 << 7;
+    assert!(
+        browser
+            .sign_event(changed, &content, 1_700_000_000)
+            .is_err()
+    );
+
+    changed = event;
     changed.kind = EventKind::DIRECT_MESSAGE;
     assert!(
         browser

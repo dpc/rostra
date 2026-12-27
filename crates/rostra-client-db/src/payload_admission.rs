@@ -58,7 +58,7 @@ pub enum PayloadReservationOutcome {
     Reserved(PayloadReservation),
     /// Temporary pause, not a download failure or a quota-pruned event.
     Deferred(PayloadAdmissionPause),
-    /// Already materialized, empty or terminal; do not download.
+    /// Already materialized, empty, terminal, or private to another account.
     Unneeded,
 }
 
@@ -76,6 +76,8 @@ pub enum PayloadAcquisitionPreparation {
     Materialized,
     /// Already materialized, empty, invalid, or terminal; do not download.
     Satisfied,
+    /// Private to another identity and not available in the local store.
+    SkippedPrivate,
 }
 
 impl PayloadAcquisitionPreparation {
@@ -84,7 +86,9 @@ impl PayloadAcquisitionPreparation {
             Self::Disabled => PayloadReservationOutcome::Disabled,
             Self::Reserved(reservation) => PayloadReservationOutcome::Reserved(reservation),
             Self::Deferred(reason) => PayloadReservationOutcome::Deferred(reason),
-            Self::Materialized | Self::Satisfied => PayloadReservationOutcome::Unneeded,
+            Self::Materialized | Self::Satisfied | Self::SkippedPrivate => {
+                PayloadReservationOutcome::Unneeded
+            }
         }
     }
 }
@@ -110,10 +114,11 @@ impl Database {
     /// Retain the header, reuse stored bytes first, and reserve before
     /// fetching.
     ///
-    /// Terminal and already materialized events never start network
-    /// acquisition, including when admission limits are disabled. A
-    /// temporary pause remains distinct from peer failure and never creates
-    /// a quota decision.
+    /// Private payloads from other identities may reuse local bytes but are
+    /// never requested from peers. Terminal and already materialized events
+    /// never start network acquisition, including when admission limits are
+    /// disabled. A temporary pause remains distinct from peer failure and never
+    /// creates a quota decision.
     pub async fn prepare_payload_acquisition(
         &self,
         event: &VerifiedEvent,
@@ -148,6 +153,9 @@ impl Database {
             .try_materialize_stored_payload(event.event_id.to_short())
             .await?
         {
+            PayloadIngestOutcome::Unavailable if !self.should_fetch_payload(event) => {
+                Ok(PayloadAcquisitionPreparation::SkippedPrivate)
+            }
             PayloadIngestOutcome::Unavailable => Ok(match self.reserve_payload(event).await? {
                 PayloadReservationOutcome::Disabled => PayloadAcquisitionPreparation::Disabled,
                 PayloadReservationOutcome::Reserved(reservation) => {
@@ -432,7 +440,7 @@ impl Database {
                 })
             }
             Err(DbError::PayloadAdmissionPaused { reason }) => {
-                self.ensure_missing_scheduled_tx(tx, content.event_id().to_short())?;
+                self.ensure_missing_scheduled_tx(tx, &content.event)?;
                 Ok(PayloadIngestOutcome::Deferred(reason))
             }
             Err(err) => Err(err),
@@ -442,9 +450,8 @@ impl Database {
     /// Materialize hash-store bytes without fetching, through the same
     /// admission.
     ///
-    /// Only this event is examined. A pause keeps its retry row, including when
-    /// original insertion omitted that row because shared bytes already
-    /// existed.
+    /// Only this event is examined. A pause keeps the retry row for events
+    /// eligible for network acquisition.
     pub async fn try_materialize_stored_payload(
         &self,
         id: ShortEventId,
@@ -458,11 +465,24 @@ impl Database {
                 return Ok(PayloadIngestOutcome::Unchanged);
             }
             let event = VerifiedEvent::assume_verified_from_signed(event.signed);
+            let content_hash = event.content_hash();
+            let encoded_key = encode_content_hash_key(content_hash);
+            // No acquisition is possible for a foreign private event without
+            // a local copy. Check before admitting a possible allocation.
+            if !self.should_fetch_payload(&event)
+                && tx
+                    .open_table(&crate::content_store::TABLE)?
+                    .as_raw()
+                    .get(encoded_key.as_slice())?
+                    .is_none()
+            {
+                return Ok(PayloadIngestOutcome::Unavailable);
+            }
             // Acquire the buffer charge before copying the stored payload.
             let buffer = match self.admit_materialization_tx(tx, &event, None) {
                 Ok(buffer) => buffer,
                 Err(DbError::PayloadAdmissionPaused { reason }) => {
-                    self.ensure_missing_scheduled_tx(tx, id)?;
+                    self.ensure_missing_scheduled_tx(tx, &event)?;
                     return Ok(PayloadIngestOutcome::Deferred(reason));
                 }
                 Err(err) => return Err(err),
@@ -472,12 +492,10 @@ impl Database {
             let conversion = match self.reserve_payload_allocation(u64::from(event.content_len())) {
                 Ok(capacity) => capacity,
                 Err(reason) => {
-                    self.ensure_missing_scheduled_tx(tx, id)?;
+                    self.ensure_missing_scheduled_tx(tx, &event)?;
                     return Ok(PayloadIngestOutcome::Deferred(reason));
                 }
             };
-            let content_hash = event.content_hash();
-            let encoded_key = encode_content_hash_key(content_hash);
             let content = {
                 let content_store = tx.open_table(&crate::content_store::TABLE)?;
                 let raw_content = content_store.as_raw().get(encoded_key.as_slice())?;
@@ -512,8 +530,12 @@ impl Database {
     pub(crate) fn ensure_missing_scheduled_tx(
         &self,
         tx: &WriteTransactionCtx,
-        id: ShortEventId,
+        event: &VerifiedEvent,
     ) -> DbResult<()> {
+        if !self.should_fetch_payload(event) {
+            return Ok(());
+        }
+        let id = event.event_id.to_short();
         if let Some(EventContentState::Missing {
             next_fetch_attempt, ..
         }) = tx

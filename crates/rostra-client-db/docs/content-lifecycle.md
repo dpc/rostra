@@ -225,9 +225,12 @@ Zero RC is necessary, but not sufficient, for quota garbage collection.
 
 ### Flow 1: Normal Event Arrival (content_len > 0)
 
-The configured maximum content length is an exclusive upper bound. Content
-whose length is below the maximum follows this flow; content at or above it is
-pruned during envelope processing and never enters Missing.
+The database prunes content at or above the configured maximum length during
+envelope processing, without marking it Missing. For content below that limit,
+the queue insertion shown below applies only to fetch-eligible events. The
+database retains headers for private events from other identities, but their
+payloads can remain Missing without a fetch schedule. This scheduling rule
+does not affect payloads already retained locally.
 
 ```
 1. insert_event_tx:
@@ -528,22 +531,24 @@ Missing {
 }
 ```
 
-The `next_fetch_attempt` field mirrors the `Timestamp` component of the current
-`events_content_missing` key, enabling removal (which requires the full
-composite key). In canonical state, each event has at most one queue row. A row
-is current only when the event is `Missing` and its timestamp exactly equals
-`next_fetch_attempt`; non-Missing events have no current queue row. A Missing
-event whose bytes are already available locally can temporarily have no queue
-row while local processing completes. Legacy inconsistent physical rows can
-remain behind valid work until lazy front repair or total replay, but queue
-APIs filter them from current work.
+For a scheduled event, `next_fetch_attempt` matches the `Timestamp` component
+of the current `events_content_missing` key. Removing the row requires the
+full composite key. In canonical state, each event has at most one queue row.
+A row is current only if the event is fetch-eligible and `Missing` and the
+row's timestamp equals `next_fetch_attempt`. Private events from other
+identities have no current queue row, even if their payloads are Missing.
+A Missing event with local bytes can have no queue row while local processing
+completes. Ineligible or inconsistent rows can remain behind valid work until
+queue-front cleanup or total replay. Queue APIs exclude those rows from
+current work.
 
 ### Fetcher Loop
 
 Instead of scanning the entire missing table on a fixed interval, the fetcher:
 
-1. Transactionally deletes inconsistent front rows until it finds an exact
-   state/schedule match
+1. In a transaction, removes rows from the front if the event is ineligible
+   for fetching or the row disagrees with the event's state or schedule.
+   Stops at the first valid row or when the queue is empty.
 2. Peeks at that first valid entry (smallest key = earliest due)
 3. If due now: attempts to fetch from peers
 4. If not due: sleeps until the scheduled time

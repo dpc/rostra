@@ -64,6 +64,20 @@ event that caused the signal, repeated one-head discovery may sample the set,
 and synchronization that requires every branch must use explicit complete-set
 or set-difference semantics.
 
+## Event kind IDs
+
+Event kind IDs are unsigned 16-bit values. All ranges are inclusive:
+
+| Range | Use |
+| --- | --- |
+| `0x0000–0x7fff` | Official Rostra kinds |
+| `0x8000–0xbfff` | Third-party app extensions |
+| `0xc000–0xffff` | Private use |
+
+Choose an ID at random from the applicable extension range to reduce the risk
+of collisions with unrelated extensions. Collisions remain possible.
+The event kind ID and the private flag (bit 2) are independent.
+
 ## Content semantics
 
 `EventKind` identifies how payload bytes are interpreted. Keeping the kind,
@@ -92,6 +106,14 @@ erasure primitive. It controls payload visibility and lifecycle handling on
 replicas that honor it, but the protocol cannot force remote or malicious
 replicas to erase bytes they already received. This best-effort limitation is
 fundamental to replicated peer-to-peer storage.
+
+Bit 2 is the private flag. During replication, clients using a Rostra
+identity other than the author's should neither request nor accept the
+payload. They still retain, advertise, and traverse the signed header and
+apply its graph-level effects. Clients using the author's identity can
+synchronize the payload as usual. The flag is a bandwidth and storage hint.
+It provides neither confidentiality nor access control and does not instruct
+clients to erase copies. Older clients may ignore it.
 
 Unknown flag bits are not produced by the current implementation, but readers
 accept and ignore bits they do not understand so later protocol versions can

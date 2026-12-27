@@ -86,7 +86,7 @@ async fn publish(
 ) -> VerifiedEventContent {
     let raw = profile.serialize_cbor().unwrap();
     let event = client
-        .publish_event_with_clock(secret, profile, None, clock)
+        .publish_event_with_clock(secret, profile, None, false, clock)
         .await
         .unwrap();
     VerifiedEventContent::verify(event, raw).unwrap()
@@ -185,7 +185,7 @@ async fn clock_failures_and_cancellation_sign_nothing_and_release_queue() {
         let clock = clock.clone();
         tokio::spawn(async move {
             local
-                .publish_event_with_clock(secret, profile("cancelled", None), None, &*clock)
+                .publish_event_with_clock(secret, profile("cancelled", None), None, false, &*clock)
                 .await
         })
     };
@@ -199,14 +199,14 @@ async fn clock_failures_and_cancellation_sign_nothing_and_release_queue() {
     clock.now.store(99, Ordering::SeqCst);
     assert!(matches!(
         local
-            .publish_event_with_clock(secret, profile("rollback", None), None, &*clock)
+            .publish_event_with_clock(secret, profile("rollback", None), None, false, &*clock)
             .await,
         Err(PostError::ProfileClockBehind { .. })
     ));
     clock.now.store(100, Ordering::SeqCst);
     assert!(matches!(
         local
-            .publish_event_with_clock(secret, profile("busy", None), None, &*clock)
+            .publish_event_with_clock(secret, profile("busy", None), None, false, &*clock)
             .await,
         Err(PostError::ProfileOrderingBusy)
     ));
@@ -224,7 +224,7 @@ async fn clock_failures_and_cancellation_sign_nothing_and_release_queue() {
         .unwrap();
     assert!(matches!(
         local
-            .publish_event_with_clock(secret, profile("overflow", None), None, &*clock)
+            .publish_event_with_clock(secret, profile("overflow", None), None, false, &*clock)
             .await,
         Err(PostError::ProfileTimestampExhausted)
     ));
@@ -311,7 +311,7 @@ async fn remote_import_during_clock_wait_is_rechecked_before_signing() {
         let clock = clock.clone();
         tokio::spawn(async move {
             local
-                .publish_event_with_clock(secret, profile("waiting", None), None, &*clock)
+                .publish_event_with_clock(secret, profile("waiting", None), None, false, &*clock)
                 .await
         })
     };

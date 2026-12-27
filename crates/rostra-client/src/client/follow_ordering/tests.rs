@@ -107,7 +107,7 @@ async fn publish(
 ) -> VerifiedEventContent {
     let raw = content.serialize_cbor().unwrap();
     let event = client
-        .publish_event_with_clock(secret, content, None, clock)
+        .publish_event_with_clock(secret, content, None, false, clock)
         .await
         .unwrap();
     VerifiedEventContent::verify(event, raw).unwrap()
@@ -301,7 +301,7 @@ async fn future_legacy_tombstone_and_exhaustion_fail_without_mutation() {
             .unwrap();
         let head = local.db.get_self_current_head().await;
         let error = local
-            .publish_event_with_clock(secret, follow(peer, Some("personal")), None, &clock)
+            .publish_event_with_clock(secret, follow(peer, Some("personal")), None, false, &clock)
             .await
             .unwrap_err();
         if exhausted {
@@ -344,7 +344,7 @@ async fn clock_wait_cancellation_and_shutdown_do_not_publish() {
         let clock = clock.clone();
         tokio::spawn(async move {
             local
-                .publish_event_with_clock(secret, follow(peer, None), None, &*clock)
+                .publish_event_with_clock(secret, follow(peer, None), None, false, &*clock)
                 .await
         })
     };
@@ -360,7 +360,7 @@ async fn clock_wait_cancellation_and_shutdown_do_not_publish() {
         let clock = clock.clone();
         tokio::spawn(async move {
             local
-                .publish_event_with_clock(secret, follow(peer, None), None, &*clock)
+                .publish_event_with_clock(secret, follow(peer, None), None, false, &*clock)
                 .await
         })
     };
@@ -398,12 +398,12 @@ async fn clock_and_queue_deadlines_return_retryable_error_without_publication() 
         let clock = clock.clone();
         tokio::spawn(async move {
             local
-                .publish_event_with_clock(secret, follow(peer, None), None, &*clock)
+                .publish_event_with_clock(secret, follow(peer, None), None, false, &*clock)
                 .await
         })
     };
     clock.waiting().await;
-    let queued = local.publish_event_with_clock(secret, follow(peer, None), None, &*clock);
+    let queued = local.publish_event_with_clock(secret, follow(peer, None), None, false, &*clock);
     let (pending, queued) =
         tokio::time::timeout(WAIT_BUDGET * 3, async { tokio::join!(pending, queued) })
             .await
@@ -449,7 +449,7 @@ async fn rollback_during_wait_fails_without_signing() {
         let clock = clock.clone();
         tokio::spawn(async move {
             local
-                .publish_event_with_clock(secret, follow(peer, None), None, &*clock)
+                .publish_event_with_clock(secret, follow(peer, None), None, false, &*clock)
                 .await
         })
     };

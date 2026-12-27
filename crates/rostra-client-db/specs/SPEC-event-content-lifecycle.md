@@ -30,8 +30,8 @@ replay does not retain or topologically sort the event graph in memory.
 
 Every inserted event has one effective content state:
 
-- **Missing** means payload processing is still required and includes fetch
-  attempt scheduling.
+- **Missing** means the payload still needs processing. Only fetch-eligible
+  Missing events can have a fetch schedule.
 - **Processed** is represented by no content-state entry and means all
   content-derived side effects were applied.
 - **Invalid** means payload validation or kind-specific processing failed.
@@ -57,9 +57,11 @@ Deleted without becoming Missing or contributing a content reference.
 
 Envelope insertion is idempotent. On first insertion, content that is neither
 deleted nor pruned contributes one reference to its content hash. If usable
-bytes are not already present, the event enters Missing and is scheduled for
-retrieval. If matching bytes are present, content processing may proceed
-without another network fetch.
+bytes are absent, the event enters Missing. The database schedules retrieval
+only for fetch-eligible events. It retains headers for private events from
+other identities even when their payloads remain Missing without a schedule.
+This scheduling rule does not affect payloads already retained locally. If
+matching bytes are present, processing may proceed without a network fetch.
 
 Only Missing content is eligible for first-time processing. Successful
 processing validates the payload, applies kind-specific projections, stores
@@ -330,10 +332,16 @@ releases of scanned hashes requeue them and unscanned quota rows nominate when
 visited. This recovery is independent of accounting readiness and starts no
 worker.
 
-Missing payloads are ordered by their next fetch time. New work is eligible
-immediately and wakes the client fetcher after commit. Failed attempts update
-attempt metadata and a later retry time; retry policy is chosen by the client,
-while the database owns the schedule and state transition.
+For events with the private flag set, the database skips fetch scheduling
+when the local identity differs from the author's. It neither makes the
+payload state terminal nor removes retained bytes. For the author's own
+private payloads, the database uses the ordinary fetch schedule.
+
+The database orders fetch-eligible Missing payloads by their next fetch time.
+New work is eligible immediately and wakes the client fetcher after
+commit. Failed attempts update attempt metadata and a later retry time;
+retry policy is chosen by the client, while the database owns the schedule
+and state transition.
 Temporary admission pressure instead postpones the observed schedule without
 changing attempt count or last-attempt time. A strictly later compare-and-set
 update lets other authors proceed and avoids deferred-front busy loops.

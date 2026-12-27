@@ -1,5 +1,5 @@
 use rostra_core::Timestamp;
-use rostra_core::event::{EventExt as _, VerifiedEvent, VerifiedEventContent};
+use rostra_core::event::{EventExt, VerifiedEvent, VerifiedEventContent};
 use rostra_core::id::ToShort as _;
 use rostra_util_error::FmtCompact as _;
 use tracing::{debug, info, warn};
@@ -14,6 +14,11 @@ use crate::{
 };
 
 impl Database {
+    /// Whether the private flag allows this identity to request the payload.
+    pub(crate) fn should_fetch_payload(&self, event: &impl EventExt) -> bool {
+        !event.is_private() || event.author() == self.self_id
+    }
+
     /// Process a received event, inserting it into the database.
     ///
     /// The `now` parameter should be `Timestamp::now()` for normal operation,
@@ -46,7 +51,7 @@ impl Database {
         let before = self.payload_before_tx(tx, event)?;
         let result = self.process_event_inner_tx_with_source(event, now, source, tx)?;
         self.payload_after_tx(tx, before)?;
-        self.ensure_missing_scheduled_tx(tx, event.event_id.to_short())?;
+        self.ensure_missing_scheduled_tx(tx, event)?;
         Ok(result)
     }
 
@@ -70,6 +75,7 @@ impl Database {
 
         let insert_event_outcome = Database::insert_event_tx(
             *event,
+            self.should_fetch_payload(event),
             &mut ids_full_tbl,
             &mut events_tbl,
             &mut events_missing_tbl,
@@ -295,7 +301,9 @@ impl Database {
         // Notify the content fetcher when new content needs fetching.
         // This fires when a new event with content_len > 0 was inserted and
         // its content is not already available (ProcessEventState::New).
-        if matches!(process_event_content_state, ProcessEventState::New) && 0 < event.content_len()
+        if matches!(process_event_content_state, ProcessEventState::New)
+            && 0 < event.content_len()
+            && self.should_fetch_payload(event)
         {
             let notify = self.content_missing_notify.clone();
             tx.on_commit(move || {

@@ -399,6 +399,12 @@ impl ConnectionCache {
                     materialized: false,
                 });
             }
+            PayloadAcquisitionPreparation::SkippedPrivate => {
+                return Ok(ContentFetchOutcome {
+                    acquisition_satisfied: false,
+                    materialized: false,
+                });
+            }
             PayloadAcquisitionPreparation::Deferred(reason) => {
                 return Err(DbError::PayloadAdmissionPaused { reason });
             }
