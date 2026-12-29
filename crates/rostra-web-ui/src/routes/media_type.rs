@@ -1,5 +1,6 @@
 use std::io::Cursor;
 
+use axum::http::HeaderValue;
 use quick_xml::Reader;
 use quick_xml::events::Event;
 
@@ -27,7 +28,8 @@ impl VerifiedMedia {
 /// Verify that media bytes match a MIME type the web UI embeds inline.
 ///
 /// The accepted image formats are AVIF, BMP, GIF, ICO, JPEG, PNG, SVG, TIFF,
-/// and WebP. The accepted video formats are MP4 and WebM.
+/// and WebP. APNG is served as PNG without changing the bytes. The accepted
+/// video formats are MP4 and WebM.
 pub(crate) fn verify_browser_media(declared_mime: &str, data: &[u8]) -> Option<VerifiedMedia> {
     let detected = detect_browser_media(data)?;
     let declared_mime = declared_mime.parse::<mime::Mime>().ok()?;
@@ -45,6 +47,37 @@ pub(crate) fn verify_avatar(declared_mime: &str, data: &[u8]) -> Option<Verified
     }
     verify_browser_media(declared_mime, data)
         .filter(|media| matches!(media, VerifiedMedia::Image(_)))
+}
+
+/// Resolve a browser upload's missing or generic image type from its extension
+/// only when the detected bytes agree.
+pub(crate) fn infer_uploaded_image_mime(
+    declared_mime: Option<&HeaderValue>,
+    filename: Option<&str>,
+    data: &[u8],
+) -> Option<&'static str> {
+    if declared_mime.is_some_and(|mime| {
+        !mime
+            .as_bytes()
+            .eq_ignore_ascii_case(b"application/octet-stream")
+    }) {
+        return None;
+    }
+
+    let (_, extension) = filename?.rsplit_once('.')?;
+    let mime = match extension.to_ascii_lowercase().as_str() {
+        "avif" | "avifs" => "image/avif",
+        "bmp" => "image/bmp",
+        "gif" => "image/gif",
+        "ico" => "image/vnd.microsoft.icon",
+        "jpeg" | "jpg" | "jpe" | "jfif" => "image/jpeg",
+        "apng" | "png" => "image/png",
+        "svg" => "image/svg+xml",
+        "tif" | "tiff" => "image/tiff",
+        "webp" => "image/webp",
+        _ => return None,
+    };
+    verify_browser_media(mime, data).map(VerifiedMedia::content_type)
 }
 
 fn detect_browser_media(data: &[u8]) -> Option<VerifiedMedia> {
@@ -69,7 +102,18 @@ fn detect_browser_media(data: &[u8]) -> Option<VerifiedMedia> {
 
 fn mime_types_match(declared_mime: &str, detected_mime: &str) -> bool {
     declared_mime == detected_mime
-        || (declared_mime == "image/x-icon" && detected_mime == "image/vnd.microsoft.icon")
+        || matches!(
+            (declared_mime, detected_mime),
+            (
+                "image/ico" | "image/icon" | "image/x-ico" | "image/x-icon",
+                "image/vnd.microsoft.icon"
+            ) | (
+                "image/apng" | "image/vnd.mozilla.apng" | "image/x-png",
+                "image/png"
+            ) | ("image/avif-sequence", "image/avif")
+                | ("image/jpg" | "image/pjpeg", "image/jpeg")
+                | ("image/x-bmp" | "image/x-ms-bmp", "image/bmp")
+        )
 }
 
 fn is_svg(data: &[u8]) -> bool {

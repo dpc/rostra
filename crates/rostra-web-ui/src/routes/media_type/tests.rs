@@ -69,15 +69,32 @@ fn rejects_ambiguous_or_non_webm_ebml_headers() {
 }
 
 #[test]
-fn accepts_mime_parameters_and_canonicalizes_ico() {
+fn accepts_mime_parameters_and_canonicalizes_image_aliases() {
     assert_eq!(
         verify_browser_media("image/png; charset=binary", PNG),
         Some(VerifiedMedia::Image("image/png"))
     );
-    assert_eq!(
-        verify_browser_media("image/x-icon", b"\0\0\x01\0"),
-        Some(VerifiedMedia::Image("image/vnd.microsoft.icon"))
-    );
+    for (declared, bytes, canonical) in [
+        (
+            "image/x-icon",
+            b"\0\0\x01\0".as_slice(),
+            "image/vnd.microsoft.icon",
+        ),
+        ("image/vnd.mozilla.apng", PNG, "image/png"),
+        ("image/x-png", PNG, "image/png"),
+        ("image/pjpeg", b"\xff\xd8\xff".as_slice(), "image/jpeg"),
+        ("image/x-MS-bmp", b"BM".as_slice(), "image/bmp"),
+        (
+            "image/avif-sequence",
+            b"\0\0\0\x10ftypavis\0\0\0\0".as_slice(),
+            "image/avif",
+        ),
+    ] {
+        assert_eq!(
+            verify_browser_media(declared, bytes),
+            Some(VerifiedMedia::Image(canonical)),
+        );
+    }
 }
 
 #[test]

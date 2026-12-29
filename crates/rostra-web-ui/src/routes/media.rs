@@ -1,5 +1,6 @@
 use axum::body::Body;
 use axum::extract::{Multipart, OriginalUri, Path, Query, State};
+use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum_dpc_static_assets::handle_etag;
@@ -14,7 +15,7 @@ use super::unlock::session::UserSession;
 use super::{Maud, fragment, untrusted_media_attachment_headers, untrusted_media_response_headers};
 use crate::SharedState;
 use crate::error::{OtherSnafu, ReadOnlyModeSnafu, RequestResult};
-use crate::routes::media_type::{VerifiedMedia, verify_browser_media};
+use crate::routes::media_type::{VerifiedMedia, infer_uploaded_image_mime, verify_browser_media};
 use crate::routes::url::{
     EventPathId, RostraPathId, media_list_url, media_url, redirect_to_canonical,
 };
@@ -84,11 +85,9 @@ pub async fn publish(
     while let Some(field) = multipart.next_field().await.boxed().context(OtherSnafu)? {
         // Check if this is the media_file field
         if field.name() == Some("media_file") {
-            if let Some(_file_name) = field.file_name() {
-                let content_type = field
-                    .content_type()
-                    .unwrap_or("application/octet-stream")
-                    .to_string();
+            if let Some(filename) = field.file_name().map(ToOwned::to_owned) {
+                let content_type = field.content_type().map(ToOwned::to_owned);
+                let raw_mime = field.headers().get(CONTENT_TYPE).cloned();
                 let data = field.bytes().await.boxed().context(OtherSnafu)?;
 
                 // Limit file size to 200MB
@@ -112,7 +111,10 @@ pub async fn publish(
 
                 // Create and publish SocialMedia event
                 let media_event = content_kind::SocialMedia {
-                    mime: content_type,
+                    mime: infer_uploaded_image_mime(raw_mime.as_ref(), Some(&filename), &data)
+                        .map(str::to_owned)
+                        .or(content_type)
+                        .unwrap_or_else(|| "application/octet-stream".to_owned()),
                     data: data.to_vec(),
                 };
 

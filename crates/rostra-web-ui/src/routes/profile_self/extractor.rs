@@ -3,7 +3,7 @@ use axum::extract::{FromRequest, Multipart, Request};
 use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 
-use crate::routes::media_type::verify_avatar;
+use crate::routes::media_type::{infer_uploaded_image_mime, verify_avatar};
 
 pub struct InputForm {
     pub name: String,
@@ -79,8 +79,9 @@ where
                     }
                 }
                 Some("avatar") => {
-                    // Get mime type before consuming the field
                     let mime = field.content_type().map(ToOwned::to_owned);
+                    let raw_mime = field.headers().get(CONTENT_TYPE).cloned();
+                    let filename = field.file_name().map(ToOwned::to_owned);
 
                     let v = field.bytes().await.map_err(|_| {
                         (StatusCode::BAD_REQUEST, "Failed to parse multipart field")
@@ -88,7 +89,11 @@ where
 
                     // Skip empty avatar files (no file selected)
                     if !v.is_empty() {
-                        let Some(mime) = mime else {
+                        let Some(mime) =
+                            infer_uploaded_image_mime(raw_mime.as_ref(), filename.as_deref(), &v)
+                                .map(str::to_owned)
+                                .or(mime)
+                        else {
                             return Err((StatusCode::BAD_REQUEST, "Missing avatar mime type"));
                         };
                         if verify_avatar(&mime, &v).is_none() {

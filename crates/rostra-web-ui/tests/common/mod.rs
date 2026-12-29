@@ -408,6 +408,47 @@ impl UiDriver {
             .expect("POST request failed")
     }
 
+    /// Send a multipart form POST containing text fields and one file.
+    pub async fn upload_file(
+        &self,
+        path: &str,
+        form: &[(&str, &str)],
+        field: &str,
+        filename: &str,
+        mime: Option<&str>,
+        bytes: &[u8],
+    ) -> reqwest::Response {
+        let boundary = "rostra-test-upload";
+        let mut body = Vec::new();
+        for (name, value) in form {
+            body.extend_from_slice(
+                format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
+                    .as_bytes(),
+            );
+        }
+        body.extend_from_slice(
+            format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{filename}\"\r\n")
+                .as_bytes(),
+        );
+        if let Some(mime) = mime {
+            body.extend_from_slice(format!("Content-Type: {mime}\r\n").as_bytes());
+        }
+        body.extend_from_slice(b"\r\n");
+        body.extend_from_slice(bytes);
+        body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+
+        self.client
+            .post(self.url(path))
+            .header(
+                "content-type",
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(body)
+            .send()
+            .await
+            .expect("File upload failed")
+    }
+
     /// Create a new post.
     pub async fn post_new(&self, content: &str) -> reqwest::Response {
         self.post_form("/post", &[("content", content)]).await

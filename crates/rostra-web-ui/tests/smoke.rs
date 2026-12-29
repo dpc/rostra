@@ -2517,6 +2517,42 @@ async fn user_avatar_isolated_on_success_and_not_modified() {
 }
 
 #[test_log::test(tokio::test(flavor = "multi_thread"))]
+async fn apng_avatar_upload_preserves_animation_and_rejects_mismatches() {
+    let server = TestServer::start().await;
+    let driver = server.driver();
+    let (id, _) = driver.login_new_identity().await;
+    let path = format!("/profile/{}/avatar", id.to_short());
+    let avatar = include_bytes!("fixtures/two-frame.apng");
+
+    for (mime, bytes, expected_status) in [
+        (Some("image/apng"), avatar.as_slice(), 200),
+        (Some("application/octet-stream"), avatar.as_slice(), 200),
+        (None, avatar.as_slice(), 200),
+        (Some("not-a-mime"), avatar.as_slice(), 400),
+        (Some("image/jpeg"), avatar.as_slice(), 400),
+        (Some("image/apng"), b"<svg/>".as_slice(), 400),
+        (Some("application/octet-stream"), b"<svg/>".as_slice(), 400),
+    ] {
+        let response = driver
+            .upload_file(
+                "/self/edit",
+                &[("name", "APNG avatar"), ("bio", "")],
+                "avatar",
+                "avatar.apng",
+                mime,
+                bytes,
+            )
+            .await;
+        assert_eq!(response.status(), expected_status, "{mime:?}");
+
+        let response = driver.get(&path).await;
+        assert_eq!(response.status(), 200);
+        assert_untrusted_media_headers(&response, "image/png");
+        assert_eq!(response.bytes().await.unwrap().as_ref(), avatar);
+    }
+}
+
+#[test_log::test(tokio::test(flavor = "multi_thread"))]
 async fn hostile_media_downloads_on_success_and_not_modified() {
     let server = TestServer::start().await;
     let driver = server.driver();
@@ -2552,50 +2588,60 @@ async fn hostile_media_downloads_on_success_and_not_modified() {
 }
 
 #[test_log::test(tokio::test(flavor = "multi_thread"))]
-async fn validated_media_stays_inline_on_success_and_not_modified() {
+async fn uploaded_apng_media_stays_inline_on_success_and_not_modified() {
     let server = TestServer::start().await;
     let driver = server.driver();
-    let (id, secret) = driver.login_new_identity().await;
-    let event = server
-        .client(id)
-        .await
-        .publish_event(
-            secret,
-            content_kind::SocialMedia {
-                mime: "image/png".to_owned(),
-                data: b"\x89PNG\r\n\x1a\n".to_vec(),
-            },
-        )
-        .call()
-        .await
-        .expect("publish test media");
+    let (id, _) = driver.login_new_identity().await;
+    let apng = include_bytes!("fixtures/two-frame.apng");
+    for (mime, inline) in [
+        (Some("image/apng"), true),
+        (Some("application/octet-stream"), true),
+        (None, true),
+        (Some("not-a-mime"), false),
+    ] {
+        let response = driver
+            .upload_file(
+                "/media/publish",
+                &[],
+                "media_file",
+                "two-frame.APNG",
+                mime,
+                apng,
+            )
+            .await;
+        assert_eq!(response.status(), 200);
+        let body = response.text().await.unwrap();
+        let event_id = body
+            .split_once("insertMediaSyntax('")
+            .unwrap()
+            .1
+            .split_once("');")
+            .unwrap()
+            .0;
+        let path = format!("/media/{}/{event_id}", id.to_short());
+        let response = driver.get(&path).await;
+        assert_eq!(response.status(), 200);
+        if inline {
+            assert_untrusted_media_headers(&response, "image/png");
+            assert!(!response.headers().contains_key(header::CONTENT_DISPOSITION));
+        } else {
+            assert_attachment_headers(&response);
+        }
+        let etag = response.headers()[header::ETAG]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        assert_eq!(response.bytes().await.unwrap().as_ref(), apng);
 
-    let path = format!("/media/{}/{}", id.to_short(), event.event_id.to_short());
-    let response = driver.get(&path).await;
-    assert_eq!(response.status(), 200);
-    assert_untrusted_media_headers(&response, "image/png");
-    assert!(
-        response
-            .headers()
-            .get(header::CONTENT_DISPOSITION)
-            .is_none()
-    );
-    let etag = response
-        .headers()
-        .get(header::ETAG)
-        .unwrap()
-        .to_str()
-        .unwrap();
-
-    let response = driver.get_if_none_match(&path, etag).await;
-    assert_eq!(response.status(), 304);
-    assert_untrusted_media_headers(&response, "image/png");
-    assert!(
-        response
-            .headers()
-            .get(header::CONTENT_DISPOSITION)
-            .is_none()
-    );
+        let response = driver.get_if_none_match(&path, &etag).await;
+        assert_eq!(response.status(), 304);
+        if inline {
+            assert_untrusted_media_headers(&response, "image/png");
+            assert!(!response.headers().contains_key(header::CONTENT_DISPOSITION));
+        } else {
+            assert_attachment_headers(&response);
+        }
+    }
 }
 
 #[test_log::test(tokio::test(flavor = "multi_thread"))]

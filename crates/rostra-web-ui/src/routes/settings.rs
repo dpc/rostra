@@ -590,7 +590,7 @@ impl UiState {
                         input # "avatar-upload"
                             type="file"
                             name="avatar"
-                            accept="image/*"
+                            accept="image/*,.apng"
                             style="display: none;"
                             onchange="previewAvatar(event)"
                         {}
