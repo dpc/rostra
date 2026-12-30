@@ -294,10 +294,6 @@ img {
   max-width: 100%;
 }
 
-img.u-userImage {
-  display: block;
-}
-
 /* UTILITY CLASSES */
 .u-tooltip:not(.shown) {
   display: none;
@@ -361,15 +357,14 @@ img.u-userImage {
 
 
 .u-userImage {
-  width: 43px;
-  height: 43px;
-  display: inline-block;
-
+  display: block;
+  flex: none;
+  width: var(--avatar-size, 43px);
+  height: var(--avatar-size, 43px);
+  object-fit: contain;
   background-color: whitesmoke;
   border-radius: var(--border-radius-std);
   border: 1px solid var(--color-button-border);
-  padding: 1px;
-
 }
 
 .u-hidden {
@@ -461,10 +456,7 @@ img.u-userImage {
 }
 
 .o-browse .m-profileSummary__userImage {
-  flex: none;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
+  --avatar-size: 2rem;
 }
 
 .o-browse__links a {
@@ -1648,7 +1640,6 @@ emoji-picker {
   width: 100%;
   height: auto;
   aspect-ratio: 1;
-  object-fit: contain;
   margin: 0;
 }
 
@@ -3216,10 +3207,7 @@ h4.o-settingsContent__sectionHeader {
 }
 
 .m-profileSettings__avatar {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  object-fit: cover;
+  --avatar-size: 64px;
 }
 
 .m-profileSettings__avatarHint {
@@ -3289,11 +3277,6 @@ h4.o-settingsContent__sectionHeader {
   padding: 0.5rem;
   background: var(--color-post-bg);
   border: 1px solid var(--color-button-border);
-  border-radius: var(--border-radius-std);
-}
-
-.m-followeeList__avatar {
-  flex-shrink: 0;
   border-radius: var(--border-radius-std);
 }
 
@@ -4028,10 +4011,7 @@ h4.o-settingsContent__sectionHeader {
 }
 
 .o-shoutbox__avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  flex-shrink: 0;
+  --avatar-size: 32px;
 }
 
 .o-shoutbox__postBody {
